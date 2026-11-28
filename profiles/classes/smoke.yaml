@@ -1,0 +1,70 @@
+name: Smoke
+title: Smoke sensor
+parent: Sensors
+version: 6
+device_profile: smoke
+description: Smoke sensor
+params:
+  icon: fas fa-smog
+  color: "#F44336"
+  group: sensors
+  sort_order: 4
+template: |
+  {% extends "Sensors" %}
+  {% block card_class %}{% if object.status|int == 1 %} is-on{% endif %}{% endblock %}
+  {% block object_icon %}<i class="fas fa-smog {% if object.status|int == 1 %}text-danger{% else %}text-muted{% endif %}"></i>{% endblock %}
+  {% block object_reading %}
+    <div class="oh-dev-reading is-text {% if object.status|int == 1 %}is-alert{% endif %}">
+      <span class="v">{% if object.status|int == 1 %}Дым{% else %}Норма{% endif %}</span>
+    </div>
+  {% endblock %}
+properties:
+  status:
+    type: int
+    history: 7
+    method: onChangeStatus
+    description: Status
+    params:
+      icon: fas fa-smog
+      color: "#F44336"
+      group: state
+      sort_order: 1
+  notifyOnAlarm:
+    type: bool
+    history: 0
+    description: Notify on alarm
+    params:
+      icon: fas fa-bell
+      color: "#F44336"
+      group: settings
+      sort_order: 20
+      default_value: "true"
+      editor: true
+methods:
+  onChangeStatus:
+    description: Smoke status changed
+    call_parent: -1
+    params:
+      icon: fas fa-smog
+      color: "#F44336"
+      group: state
+      sort_order: 1
+      advanced: true
+    code: |
+      self.keepAlive()
+      try:
+          new_val = int((params or {}).get("NEW_VALUE") or 0)
+      except Exception:
+          new_val = 0
+      if new_val != 1:
+          return
+      if not getattr(self, "notifyOnAlarm", True):
+          return
+      from app import safe_translate as _
+      title = self.description or self.name
+      place = str(getattr(self, "location", None) or "").strip()
+      detail = f"{title} ({place})" if place else str(title)
+      alarm = _("Smoke")
+      msg = _("Attention! Smoke: {detail}").replace("{detail}", detail)
+      say(msg, 3)
+      addNotify(alarm, detail, CategoryNotify.Fatal, self.name)

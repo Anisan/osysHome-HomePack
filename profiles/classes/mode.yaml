@@ -1,0 +1,52 @@
+name: Mode
+title: Mode
+parent: null
+version: 7
+device_profile: mode
+description: House mode
+params:
+  icon: fas fa-sliders-h
+  color: "#3F51B5"
+  group: modes
+  sort_order: 2
+template: |
+  <link rel="stylesheet" href="/HomePack/static/device-cards.css">
+  <div class="oh-mode {% if object.active %}is-on{% endif %}">
+    <div class="oh-mode-icon">
+      <i class="fas fa-sliders-h {% if object.active %}text-primary{% else %}text-muted{% endif %}"></i>
+    </div>
+    <div class="oh-mode-meta">
+      <div class="oh-mode-title">{{ object.description or object.name }}</div>
+      <div class="oh-mode-sub">{% if object.active %}Активен{% else %}Выкл{% endif %}</div>
+    </div>
+    <button type="button"
+            class="oh-mode-power {% if object.active %}is-on{% endif %}"
+            title="Переключить"
+            onclick="event.stopPropagation(); setProperty('{{ object.name }}.active', {{ 'false' if object.active else 'true' }})">
+      <i class="fas fa-power-off"></i>
+    </button>
+  </div>
+properties:
+  active:
+    type: bool
+    history: 7
+    method: changedActive
+    description: Active
+    params:
+      icon: fas fa-toggle-on
+      color: "#3F51B5"
+      group: state
+      sort_order: 1
+      default_value: "false"
+methods:
+  changedActive:
+    description: Active state changed
+    call_parent: -1
+    params:
+      icon: fas fa-sync
+      color: "#3F51B5"
+      group: state
+      sort_order: 1
+      advanced: true
+    code: |
+      pass

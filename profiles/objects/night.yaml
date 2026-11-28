@@ -1,0 +1,36 @@
+name: Night
+class: Mode
+version: 2
+description: Night
+params:
+  icon: fas fa-moon
+  color: "#3F51B5"
+  group: modes
+  sort_order: 1
+properties: {}
+methods:
+  changedActive:
+    description: Night mode reaction for controllers
+    call_parent: 0
+    params:
+      icon: fas fa-moon
+      color: "#3F51B5"
+      group: state
+      sort_order: 1
+      advanced: true
+    code: |
+      new_val = (params or {}).get("NEW_VALUE")
+      is_active = bool(new_val)
+      controllers = getObjectsByClass("Controllers", True) or []
+      for ctrl in controllers:
+          try:
+              if getattr(ctrl, "disabled", False):
+                  continue
+              if is_active:
+                  if getattr(ctrl, "turnOffOnNight", False):
+                      ctrl.callMethod("turnOff", source="Night")
+              else:
+                  if getattr(ctrl, "turnOnOnNightOff", False):
+                      ctrl.callMethod("turnOn", source="Night")
+          except Exception as ex:
+              logger.warning("Night: контроллер '%s': %s", getattr(ctrl, "name", "?"), ex)

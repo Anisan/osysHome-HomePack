@@ -1,0 +1,16 @@
+name: TV
+title: TV
+parent: Controllers
+version: 2
+device_profile: tv
+description: TV
+params:
+  icon: fas fa-tv
+  color: "#607D8B"
+  group: controllers
+  sort_order: 2
+template: |
+  {% extends "Controllers" %}
+  {% block object_icon %}<i class="fas fa-tv {% if object.status == 1 %}text-primary{% else %}text-muted{% endif %}"></i>{% endblock %}
+properties: {}
+methods: {}

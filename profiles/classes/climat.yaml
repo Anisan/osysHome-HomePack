@@ -1,0 +1,87 @@
+name: Climat
+title: Climate sensor
+parent: Sensors
+version: 8
+device_profile: climat
+description: Climate sensor
+params:
+  icon: fas fa-thermometer-half
+  color: "#FF5722"
+  group: sensors
+  sort_order: 8
+template: |
+  {% extends "Sensors" %}
+  {% block object_icon %}<i class="fas fa-thermometer-half text-danger"></i>{% endblock %}
+  {% block object_ext %}
+    <div class="oh-dev-metrics">
+      <div class="oh-dev-metric">
+        <span class="v">{{ object.temp if object.temp is not none else '—' }}</span><span class="u">°</span>
+      </div>
+      {% if object.hum is not none %}
+      <div class="oh-dev-metric is-secondary">
+        <span class="v">{{ object.hum|round(0)|int }}</span><span class="u">%</span>
+      </div>
+      {% endif %}
+    </div>
+  {% endblock %}
+properties:
+  temp:
+    type: float
+    history: 180
+    method: onChangeTemp
+    description: Temperature
+    params:
+      icon: fas fa-thermometer-half
+      color: "#FF5722"
+      group: state
+      sort_order: 1
+      unit: "°C"
+      min: -40
+      max: 60
+      decimals: 1
+  hum:
+    type: float
+    history: 180
+    method: onChangeHum
+    description: Humidity
+    params:
+      icon: fas fa-tint
+      color: "#2196F3"
+      group: state
+      sort_order: 2
+      unit: "%"
+      min: 0
+      max: 100
+methods:
+  onChangeTemp:
+    description: Temperature changed
+    call_parent: -1
+    params:
+      icon: fas fa-thermometer-half
+      color: "#FF5722"
+      group: state
+      sort_order: 1
+      advanced: true
+    code: |
+      self.keepAlive()
+      new_value = (params or {}).get("NEW_VALUE")
+      room_name = str(getattr(self, "location", None) or "").strip()
+      if room_name:
+          setProperty(room_name + ".temp", new_value, source=self.name)
+      self.callMethod("pushLinked", {"PROP": "temp", "VALUE": new_value}, source=self.name)
+  onChangeHum:
+    description: Humidity changed
+    call_parent: -1
+    params:
+      icon: fas fa-tint
+      color: "#2196F3"
+      group: state
+      sort_order: 2
+      advanced: true
+    code: |
+      self.keepAlive()
+      new_value = (params or {}).get("NEW_VALUE")
+      room_name = str(getattr(self, "location", None) or "").strip()
+      if room_name:
+          setProperty(room_name + ".hum", new_value, source=self.name)
+      self.callMethod("pushLinked", {"PROP": "hum", "VALUE": new_value}, source=self.name)

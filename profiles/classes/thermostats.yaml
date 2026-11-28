@@ -1,0 +1,261 @@
+name: Thermostats
+title: Thermostat
+parent: Controllers
+version: 9
+device_profile: thermostats
+description: Thermostat
+params:
+  icon: fas fa-temperature-high
+  color: "#FF5722"
+  group: controllers
+  sort_order: 6
+template: |
+  {% extends "Controllers" %}
+  {% block object_icon %}<i class="fas fa-temperature-high {% if object.status == 1 %}text-danger{% else %}text-muted{% endif %}"></i>{% endblock %}
+  {% block object_status %}
+    {% if object.location %}{{ object.location }}{% else %}{{ object.name }}{% endif %}
+  {% endblock %}
+  {% block header_actions %}
+    <div class="oh-dev-reading">
+      <span class="v">{{ object.value if object.value is not none else '—' }}</span>
+      <span class="u">сейчас</span>
+    </div>
+  {% endblock %}
+  {% block object_ext %}
+    <div class="oh-dev-metrics">
+      <div class="oh-dev-metric is-secondary">
+        <span class="v">{{ object.targetValue if object.targetValue is not none else '—' }}</span><span class="u">° цель</span>
+      </div>
+      {% if object.relayLink %}
+      <div class="oh-dev-metric is-secondary">
+        <span class="v">{{ 'Вкл' if getProperty(object.relayLink + '.status') else 'Выкл' }}</span>
+      </div>
+      {% endif %}
+    </div>
+    <div class="oh-dev-ext--controls">
+      <div class="d-flex align-items-center gap-2">
+        <input type="range"
+               class="oh-dev-range form-range"
+               min="5"
+               max="35"
+               step="0.5"
+               value="{{ object.targetValue if object.targetValue is not none else 21 }}"
+               onchange="event.stopPropagation(); setProperty('{{ object.name }}.targetValue', this.value)">
+        <span class="small text-muted" style="min-width:2.4rem;text-align:right;font-variant-numeric:tabular-nums">{{ object.targetValue if object.targetValue is not none else '—' }}°</span>
+      </div>
+      <div class="oh-dev-modes">
+        <button type="button"
+                class="oh-dev-mode {% if object.mode == 'eco' %}is-active{% endif %}"
+                title="Эконом"
+                onclick="event.stopPropagation(); setProperty('{{ object.name }}.mode', 'eco')">
+          <span>Eco</span>
+        </button>
+        <button type="button"
+                class="oh-dev-mode {% if object.mode == 'heat' %}is-active{% endif %}"
+                title="Нагрев"
+                onclick="event.stopPropagation(); setProperty('{{ object.name }}.mode', 'heat')">
+          <span>Heat</span>
+        </button>
+      </div>
+    </div>
+  {% endblock %}
+properties:
+  mode:
+    type: enum
+    history: 0
+    method: changeMode
+    description: Operating mode (eco, heat)
+    params:
+      icon: fas fa-sliders-h
+      color: "#2ED16C"
+      group: control
+      sort_order: 1
+      default_value: heat
+      enum_values:
+        eco: Эконом
+        heat: Нагрев
+  value:
+    type: float
+    history: 0
+    method: changeValue
+    description: Current temperature
+    params:
+      icon: fas fa-thermometer-half
+      color: "#FF5722"
+      group: state
+      sort_order: 3
+      unit: "°C"
+  targetValue:
+    type: float
+    history: 0
+    method: changeTargetValue
+    description: Target temperature
+    params:
+      icon: fas fa-bullseye
+      color: "#2196F3"
+      group: control
+      sort_order: 4
+      unit: "°C"
+  ecoValue:
+    type: float
+    history: 0
+    description: Eco mode temperature setpoint
+    params:
+      icon: fas fa-leaf
+      color: "#4CAF50"
+      group: settings
+      sort_order: 5
+      unit: "°C"
+      editor: true
+  normalValue:
+    type: float
+    history: 0
+    description: Heat mode temperature setpoint
+    params:
+      icon: fas fa-sun
+      color: "#FFC107"
+      group: settings
+      sort_order: 6
+      unit: "°C"
+      editor: true
+  sensorLink:
+    type: enum
+    history: 0
+    method: changeSensorLink
+    description: Climate sensor for temperature
+    params:
+      icon: fas fa-thermometer-half
+      color: "#FF5722"
+      group: settings
+      sort_order: 7
+      editor: true
+      options_source: class
+      options_class: Climat
+      options_label: description
+  relayLink:
+    type: enum
+    history: 0
+    description: Relay object for control
+    params:
+      icon: fas fa-plug
+      color: "#607D8B"
+      group: settings
+      sort_order: 8
+      editor: true
+      options_source: class
+      options_class: Relay
+      options_label: description
+  threshold:
+    type: float
+    history: 0
+    description: Hysteresis threshold (default 0.25)
+    params:
+      icon: fas fa-arrows-alt-v
+      color: "#9E9E9E"
+      group: settings
+      sort_order: 9
+      default_value: "0.25"
+      editor: true
+methods:
+  changeSensorLink:
+    description: Climate sensor link changed
+    call_parent: -1
+    params:
+      icon: fas fa-thermometer-half
+      color: "#FF5722"
+      group: settings
+      sort_order: 5
+      advanced: true
+    code: |
+      p = params or {}
+      old_sensor = str(p.get("OLD_VALUE") or "").strip()
+      new_sensor = str(p.get("NEW_VALUE") or "").strip()
+      target = self.name + ".value"
+      if old_sensor and old_sensor != new_sensor:
+          callMethod(old_sensor + ".removeLinkTarget", {"PROP": "temp", "TARGET": target}, source=self.name)
+      if new_sensor:
+          callMethod(new_sensor + ".addLinkTarget", {"PROP": "temp", "TARGET": target}, source=self.name)
+          sensor_temp = getProperty(new_sensor + ".temp")
+          if sensor_temp is not None:
+              self.updateProperty("value", sensor_temp)
+          self.changeValue()
+  changedStatus:
+    description: Status changed
+    call_parent: -1
+    params:
+      icon: fas fa-power-off
+      color: "#00991F"
+      group: state
+      sort_order: 1
+      advanced: true
+    code: |
+      self.changeValue()
+  changeValue:
+    description: Update relay by temperature
+    call_parent: 0
+    params:
+      icon: fas fa-thermometer-half
+      color: "#F44336"
+      group: state
+      sort_order: 2
+      advanced: true
+    code: |
+      status = self.status
+      relay = self.relayLink
+      sensor = self.sensorLink
+      value = self.value
+      # Температура с привязанного датчика климата (если задан)
+      if sensor:
+          sensor_temp = getProperty(sensor + ".temp")
+          if sensor_temp is not None:
+              value = sensor_temp
+              if self.value != value:
+                  self.updateProperty("value", value)
+      if not relay:
+          return
+      if status == 1:
+          target = self.targetValue
+          threshold = self.threshold
+          if threshold is None:
+              threshold = 0.25
+          if value is None or target is None:
+              return
+          if target < value - threshold:
+              setProperty(relay + ".status", 0, self.name)
+          elif target > value + threshold:
+              setProperty(relay + ".status", 1, self.name)
+      else:
+          setProperty(relay + ".status", 0, self.name)
+  changeMode:
+    description: Mode changed
+    call_parent: 0
+    params:
+      icon: fas fa-sliders-h
+      color: "#2ED16C"
+      group: control
+      sort_order: 3
+      advanced: true
+    code: |
+      mode = self.mode
+      if mode == "eco":
+          self.targetValue = self.ecoValue
+      elif mode == "heat":
+          self.targetValue = self.normalValue
+      self.changeValue()
+  changeTargetValue:
+    description: Target temperature changed
+    call_parent: 0
+    params:
+      icon: fas fa-bullseye
+      color: "#F44336"
+      group: control
+      sort_order: 4
+      advanced: true
+    code: |
+      value = self.targetValue
+      mode = self.mode
+      if mode == "eco":
+          self.ecoValue = value
+      elif mode == "heat":
+          self.normalValue = value
+      self.changeValue()

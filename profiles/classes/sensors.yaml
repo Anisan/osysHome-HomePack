@@ -1,0 +1,39 @@
+name: Sensors
+title: Sensors
+parent: Devices
+version: 7
+device_profile: sensors
+description: Sensors
+params:
+  icon: fas fa-broadcast-tower
+  color: "#009688"
+  group: sensors
+  sort_order: 10
+template: |
+  {% extends "Devices" %}
+  {% block object_icon %}<i class="fas fa-broadcast-tower" style="color:#009688"></i>{% endblock %}
+  {% block object_status %}
+    {% if object.location %}{{ object.location }}{% else %}{{ object.name }}{% endif %}
+  {% endblock %}
+  {% block header_actions %}
+    {% block object_reading %}{% endblock %}
+  {% endblock %}
+  {% block object_info %}
+    {% set _ext %}{% block object_ext %}{% endblock %}{% endset %}
+    {% if _ext|trim %}
+      <div class="oh-dev-ext">{{ _ext|safe }}</div>
+    {% endif %}
+  {% endblock %}
+properties: {}
+methods:
+  updatedData:
+    description: Sensor data updated
+    call_parent: -1
+    params:
+      icon: fas fa-sync-alt
+      color: "#009688"
+      group: state
+      sort_order: 1
+      advanced: true
+    code: |
+      self.keepAlive()

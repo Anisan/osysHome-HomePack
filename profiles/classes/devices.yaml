@@ -1,0 +1,258 @@
+name: Devices
+title: Devices
+parent: null
+version: 12
+device_profile: devices
+description: Devices
+params:
+  icon: fas fa-microchip
+  color: "#2196F3"
+  group: devices
+  sort_order: 3
+template: |
+  <link rel="stylesheet" href="/HomePack/static/device-cards.css">
+  <div class="oh-dev{% block card_class %}{% endblock %}{% if object.disabled %} is-disabled{% endif %}">
+    <div class="oh-dev-row">
+      <div class="oh-dev-icon">
+        {% block object_icon %}<i class="fas fa-microchip text-primary"></i>{% endblock %}
+        {% if object.alive is not none %}
+          <span class="oh-dev-alive {% if object.alive %}on{% endif %}"></span>
+        {% endif %}
+      </div>
+      <div class="oh-dev-meta">
+        <div class="oh-dev-title">
+          {% if object.disabled %}
+            <del class="text-muted">{{ object.description or object.name }}</del>
+          {% else %}
+            {{ object.description or object.name }}
+          {% endif %}
+        </div>
+        <div class="oh-dev-sub">
+          {% block object_status %}
+            {% if object.location %}{{ object.location }}{% else %}{{ object.name }}{% endif %}
+          {% endblock %}
+        </div>
+      </div>
+      <div class="oh-dev-side">
+        {% block header_actions %}{% endblock %}
+        {% if object.battery is not none %}
+          <span class="oh-dev-batt">
+            <i class="fas fa-battery-three-quarters me-1 {% if object.battery >= 50 %}text-success{% elif object.battery >= 25 %}text-warning{% else %}text-danger{% endif %}"></i>{{ object.battery|round(0)|int }}%
+          </span>
+        {% endif %}
+        {% block object_action %}{% endblock %}
+      </div>
+    </div>
+    {% block object_info %}{% endblock %}
+  </div>
+properties:
+  alive:
+    type: int
+    history: 0
+    method: changeAlive
+    description: Online status
+    params:
+      icon: fas fa-heartbeat
+      color: "#2196F3"
+      group: system
+      sort_order: 15
+  aliveTimeout:
+    type: int
+    history: 0
+    description: Inactivity timeout (hours)
+    params:
+      icon: fas fa-hourglass-half
+      color: "#607D8B"
+      group: system
+      sort_order: 16
+      advanced: true
+  battery:
+    type: float
+    history: 0
+    method: changeBattery
+    description: Battery level
+    params:
+      icon: fas fa-battery-three-quarters
+      color: "#4CAF50"
+      group: battery
+      sort_order: 20
+      min: 0
+      max: 100
+      unit: "%"
+  minBattery:
+    type: int
+    history: 0
+    description: Low battery threshold
+    params:
+      icon: fas fa-battery-quarter
+      color: "#FF9800"
+      group: battery
+      sort_order: 21
+      min: 0
+      max: 50
+      unit: "%"
+      advanced: true
+  battery_replacement:
+    type: datetime
+    history: 720
+    description: Last battery replacement
+    params:
+      icon: fas fa-calendar-check
+      color: "#607D8B"
+      group: battery
+      sort_order: 22
+      advanced: true
+  disabled:
+    type: bool
+    history: 0
+    description: Device disabled
+    params:
+      icon: fas fa-ban
+      color: "#9E9E9E"
+      group: system
+      sort_order: 12
+      default_value: "false"
+      editor: true
+  location:
+    type: enum
+    history: 0
+    description: Room location
+    params:
+      icon: fas fa-door-open
+      color: "#607D8B"
+      group: place
+      sort_order: 10
+      editor: true
+      options_source: class
+      options_class: Room
+      options_label: description
+  link_devices:
+    type: dict
+    history: 0
+    description: Property fan-out index (src_prop -> [Object.prop, ...])
+    params:
+      icon: fas fa-link
+      color: "#607D8B"
+      group: system
+      sort_order: 90
+      hidden: true
+methods:
+  keepAlive:
+    description: Update alive status
+    call_parent: -1
+    params:
+      icon: fas fa-heartbeat
+      color: "#2196F3"
+      group: system
+      sort_order: 10
+      advanced: true
+    code: |
+      if self.alive != 1:
+          self.updateProperty("alive", 1)
+      else:
+          if self.aliveTimeout != -1:
+              timeout = 24 * 60 * 60
+              if self.aliveTimeout:
+                  timeout = int(self.aliveTimeout) * 60 * 60
+              self.setPropertyTimeout("alive", 0, timeout)
+      if self.disabled and self.alive:
+          self.setProperty("disabled", False)
+  changeAlive:
+    description: Alive status changed
+    call_parent: -1
+    params:
+      icon: fas fa-sync
+      color: "#2196F3"
+      group: system
+      sort_order: 11
+      advanced: true
+    code: |
+      new_val = (params or {}).get("NEW_VALUE")
+      if new_val != 0 and self.aliveTimeout != -1:
+          timeout = 24 * 60 * 60
+          if self.aliveTimeout:
+              timeout = int(self.aliveTimeout) * 60 * 60
+          self.setPropertyTimeout("alive", 0, timeout)
+  changeBattery:
+    description: Battery level changed
+    call_parent: 0
+    params:
+      icon: fas fa-battery-quarter
+      color: "#4CAF50"
+      group: battery
+      sort_order: 20
+      advanced: true
+    code: |
+      min_value = int(self.minBattery) if self.minBattery else 20
+      if self.battery is not None and float(self.battery) < min_value:
+          logger.warning("Низкий заряд батареи (%s%%): %s", round(float(self.battery)), self.description or self.name)
+  addLinkTarget:
+    description: Register property fan-out target
+    call_parent: -1
+    params:
+      icon: fas fa-link
+      color: "#2196F3"
+      group: system
+      sort_order: 91
+      hidden: true
+    code: |
+      p = params or {}
+      prop = str(p.get("PROP") or "").strip()
+      target = str(p.get("TARGET") or "").strip()
+      if not prop or not target or "." not in target:
+          return
+      links = dict(self.link_devices or {})
+      targets = list(links.get(prop) or [])
+      if target not in targets:
+          targets.append(target)
+          links[prop] = targets
+          self.updateProperty("link_devices", links)
+  removeLinkTarget:
+    description: Unregister property fan-out target
+    call_parent: -1
+    params:
+      icon: fas fa-unlink
+      color: "#607D8B"
+      group: system
+      sort_order: 92
+      hidden: true
+    code: |
+      p = params or {}
+      prop = str(p.get("PROP") or "").strip()
+      target = str(p.get("TARGET") or "").strip()
+      if not prop or not target:
+          return
+      links = dict(self.link_devices or {})
+      targets = list(links.get(prop) or [])
+      if target not in targets:
+          return
+      targets = [t for t in targets if t != target]
+      if targets:
+          links[prop] = targets
+      else:
+          links.pop(prop, None)
+      self.updateProperty("link_devices", links)
+  pushLinked:
+    description: Push value to registered fan-out targets
+    call_parent: -1
+    params:
+      icon: fas fa-share-alt
+      color: "#4CAF50"
+      group: system
+      sort_order: 93
+      hidden: true
+    code: |
+      p = params or {}
+      prop = str(p.get("PROP") or "").strip()
+      if not prop:
+          return
+      value = p.get("VALUE")
+      if "VALUE" not in p:
+          value = getattr(self, prop, None)
+      links = self.link_devices or {}
+      targets = list(links.get(prop) or [])
+      for target in targets:
+          try:
+              setProperty(target, value, source=self.name)
+          except Exception as ex:
+              logger.warning("pushLinked %s.%s -> %s: %s", self.name, prop, target, ex)

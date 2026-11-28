@@ -1,0 +1,649 @@
+{% extends "layouts/module_admin.html" %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="/admin/HomePack">{{ _('HomePack') }}</a></li>
+{% endblock %}
+
+{% block stylesheets %}
+<link rel="stylesheet" href="/HomePack/static/device-cards.css">
+<style>
+  .device-type-card {
+    cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    user-select: none;
+  }
+  .device-type-card:hover {
+    border-color: var(--bs-primary) !important;
+  }
+  .device-type-card.active {
+    border-color: var(--bs-primary) !important;
+    box-shadow: 0 0 0 0.15rem rgba(var(--bs-primary-rgb), 0.25);
+    background-color: rgba(var(--bs-primary-rgb), 0.06);
+  }
+  .device-type-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.5rem;
+    font-size: 1.1rem;
+  }
+  .devices-entity-row {
+    position: relative;
+    display: block;
+  }
+  .devices-entity-actions {
+    position: absolute;
+    z-index: 2;
+    top: 10px;
+    left: 10px;
+    display: flex;
+    flex-direction: row;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 980px;
+    background: rgba(var(--bs-body-bg-rgb, 33, 37, 41), 0.78);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-3px) scale(0.98);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+  .devices-entity-row:hover .devices-entity-actions,
+  .devices-entity-row:focus-within .devices-entity-actions {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0) scale(1);
+  }
+  .devices-entity-actions .btn {
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.7rem;
+    background: transparent;
+  }
+  .devices-entity-widget {
+    min-width: 0;
+  }
+  .devices-room-group + .devices-room-group {
+    margin-top: 1.25rem;
+  }
+  .devices-room-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.35rem 0.5rem;
+    margin: 0 0 0.5rem;
+    border: 0;
+    border-radius: 0.375rem;
+    background: transparent;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .devices-room-toggle:hover {
+    background-color: rgba(var(--bs-secondary-rgb), 0.08);
+  }
+  .devices-room-toggle:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 0.2rem rgba(var(--bs-primary-rgb), 0.25);
+  }
+  .devices-room-chevron {
+    width: 1rem;
+    text-align: center;
+    font-size: 0.75rem;
+    color: var(--bs-secondary);
+    transition: transform 0.15s ease;
+  }
+  .devices-room-toggle[aria-expanded="false"] .devices-room-chevron {
+    transform: rotate(-90deg);
+  }
+</style>
+{% endblock %}
+
+{% block module %}
+{% if message %}
+<div class="alert alert-{{ message_type or 'success' }} alert-dismissible fade show" role="alert">
+  {{ message }}
+  <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+{% endif %}
+
+<ul class="nav nav-tabs mb-3" id="devicesTabs" role="tablist">
+  <li class="nav-item" role="presentation">
+    <button class="nav-link {% if active_tab == 'devices' %}active{% endif %}"
+            id="tab-devices-btn"
+            data-bs-toggle="tab"
+            data-bs-target="#tab-devices"
+            type="button"
+            role="tab"
+            aria-controls="tab-devices"
+            aria-selected="{{ 'true' if active_tab == 'devices' else 'false' }}">
+      <i class="fas fa-microchip me-1"></i>{{ ts('Created devices') }}
+      <span class="badge bg-primary ms-1">{{ devices|length }}</span>
+    </button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link {% if active_tab == 'rooms' %}active{% endif %}"
+            id="tab-rooms-btn"
+            data-bs-toggle="tab"
+            data-bs-target="#tab-rooms"
+            type="button"
+            role="tab"
+            aria-controls="tab-rooms"
+            aria-selected="{{ 'true' if active_tab == 'rooms' else 'false' }}">
+      <i class="fas fa-door-open me-1"></i>{{ ts('Rooms') }}
+      <span class="badge bg-secondary ms-1">{{ rooms|length }}</span>
+    </button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link {% if active_tab == 'modes' %}active{% endif %}"
+            id="tab-modes-btn"
+            data-bs-toggle="tab"
+            data-bs-target="#tab-modes"
+            type="button"
+            role="tab"
+            aria-controls="tab-modes"
+            aria-selected="{{ 'true' if active_tab == 'modes' else 'false' }}">
+      <i class="fas fa-sliders-h me-1"></i>{{ ts('Modes') }}
+      <span class="badge bg-secondary ms-1">{{ modes|length }}</span>
+    </button>
+  </li>
+</ul>
+
+<div class="tab-content" id="devicesTabsContent">
+  <!-- Устройства -->
+  <div class="tab-pane fade {% if active_tab == 'devices' %}show active{% endif %}"
+       id="tab-devices"
+       role="tabpanel"
+       aria-labelledby="tab-devices-btn"
+       tabindex="0">
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+      <div class="text-muted small">{{ ts('Created devices') }}</div>
+      <button type="button"
+              class="btn btn-sm btn-success"
+              data-bs-toggle="modal"
+              data-bs-target="#addDeviceModal">
+        <i class="fas fa-plus me-1"></i>{{ ts('Add device') }}
+      </button>
+    </div>
+
+    {% if devices_by_room %}
+      {% for group in devices_by_room %}
+      {% set collapse_id = 'devices-room-' ~ (group.room_name or 'unassigned') ~ '-' ~ loop.index %}
+      <div class="devices-room-group" data-room-key="{{ group.room_name or 'unassigned' }}">
+        <button type="button"
+                class="devices-room-toggle"
+                data-bs-toggle="collapse"
+                data-bs-target="#{{ collapse_id }}"
+                aria-expanded="true"
+                aria-controls="{{ collapse_id }}">
+          <i class="fas fa-chevron-down devices-room-chevron" aria-hidden="true"></i>
+          <i class="fas fa-door-open text-secondary" aria-hidden="true"></i>
+          <span class="fw-semibold">{{ group.room_label }}</span>
+          <span class="badge bg-secondary">{{ group.devices|length }}</span>
+        </button>
+        <div class="collapse show" id="{{ collapse_id }}">
+          <div class="row g-3">
+            {% for dev in group.devices %}
+            <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
+              <div class="devices-entity-row h-100">
+                <div class="devices-entity-actions">
+                  <a href="/admin/HomePack?view=editor&object={{ dev.name|urlencode }}"
+                     class="btn btn-outline-primary"
+                     title="{{ ts('Edit object') }}">
+                    <i class="fas fa-pen"></i>
+                  </a>
+                  <a href="{{ dev.editor_url }}"
+                     class="btn btn-outline-secondary"
+                     title="{{ ts('Open in editor') }}">
+                    <i class="fas fa-external-link-alt"></i>
+                  </a>
+                  <button type="button"
+                          class="btn btn-outline-danger"
+                          title="{{ ts('Delete') }}"
+                          onclick='devicesDeleteObject({{ dev.name|tojson }}, {{ dev.description|tojson }})'>
+                    <i class="fas fa-trash"></i>
+                  </button>
+                </div>
+                <div class="devices-entity-widget" id="obj:{{ dev.name }}">
+                  {% if dev.widget_html %}
+                    {{ dev.widget_html|safe }}
+                  {% else %}
+                    <div class="oh-dev">
+                      <div class="oh-dev-row">
+                        <div class="oh-dev-icon"><i class="fas fa-microchip text-primary"></i></div>
+                        <div class="oh-dev-meta">
+                          <div class="oh-dev-title">{{ dev.description }}</div>
+                          <div class="oh-dev-sub">{{ dev.type_label }}</div>
+                        </div>
+                      </div>
+                    </div>
+                  {% endif %}
+                </div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+    <div class="text-muted small">{{ ts('No devices created yet.') }}</div>
+    {% endif %}
+  </div>
+
+  <!-- Комнаты -->
+  <div class="tab-pane fade {% if active_tab == 'rooms' %}show active{% endif %}"
+       id="tab-rooms"
+       role="tabpanel"
+       aria-labelledby="tab-rooms-btn"
+       tabindex="0">
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+      <div class="text-muted small">{{ ts('Rooms') }}</div>
+      <button type="button"
+              class="btn btn-sm btn-primary"
+              data-bs-toggle="modal"
+              data-bs-target="#addRoomModal">
+        <i class="fas fa-plus me-1"></i>{{ ts('Add room') }}
+      </button>
+    </div>
+
+    {% if rooms %}
+    <div class="row g-2">
+      {% for room in rooms %}
+      <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
+        <div class="devices-entity-row h-100">
+          <div class="devices-entity-actions">
+            <a href="/admin/HomePack?view=editor&object={{ room.name|urlencode }}"
+               class="btn btn-outline-primary"
+               title="{{ ts('Edit object') }}">
+              <i class="fas fa-pen"></i>
+            </a>
+            <a href="{{ room.editor_url }}"
+               class="btn btn-outline-secondary"
+               title="{{ ts('Open in editor') }}">
+              <i class="fas fa-external-link-alt"></i>
+            </a>
+            <button type="button"
+                    class="btn btn-outline-danger"
+                    title="{{ ts('Delete') }}"
+                    onclick='devicesDeleteObject({{ room.name|tojson }}, {{ room.description|tojson }})'>
+              <i class="fas fa-trash"></i>
+            </button>
+          </div>
+          <div class="devices-entity-widget" id="obj:{{ room.name }}">
+            {% if room.widget_html %}
+              {{ room.widget_html|safe }}
+            {% else %}
+              <div class="oh-room">
+                <div class="oh-room-icon"><i class="fas fa-door-open text-secondary"></i></div>
+                <div>
+                  <div class="oh-room-title">{{ room.description }}</div>
+                  <div class="oh-room-sub">{{ room.name }}</div>
+                </div>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="text-muted small">{{ ts('No rooms created yet.') }}</div>
+    {% endif %}
+  </div>
+
+  <!-- Режимы -->
+  <div class="tab-pane fade {% if active_tab == 'modes' %}show active{% endif %}"
+       id="tab-modes"
+       role="tabpanel"
+       aria-labelledby="tab-modes-btn"
+       tabindex="0">
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+      <div class="text-muted small">{{ ts('Modes') }}</div>
+      <button type="button"
+              class="btn btn-sm btn-outline-primary"
+              data-bs-toggle="modal"
+              data-bs-target="#addModeModal">
+        <i class="fas fa-plus me-1"></i>{{ ts('Add mode') }}
+      </button>
+    </div>
+
+    {% if modes %}
+    <div class="row g-2">
+      {% for mode in modes %}
+      <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
+        <div class="devices-entity-row h-100">
+          <div class="devices-entity-actions">
+            <a href="/admin/HomePack?view=editor&object={{ mode.name|urlencode }}"
+               class="btn btn-outline-primary"
+               title="{{ ts('Edit object') }}">
+              <i class="fas fa-pen"></i>
+            </a>
+            <a href="{{ mode.editor_url }}"
+               class="btn btn-outline-secondary"
+               title="{{ ts('Open in editor') }}">
+              <i class="fas fa-external-link-alt"></i>
+            </a>
+            <button type="button"
+                    class="btn btn-outline-danger"
+                    title="{{ ts('Delete') }}"
+                    onclick='devicesDeleteObject({{ mode.name|tojson }}, {{ mode.description|tojson }})'>
+              <i class="fas fa-trash"></i>
+            </button>
+          </div>
+          <div class="devices-entity-widget" id="obj:{{ mode.name }}">
+            {% if mode.widget_html %}
+              {{ mode.widget_html|safe }}
+            {% else %}
+              <div class="oh-mode {% if mode.active %}is-on{% endif %}">
+                <div class="oh-mode-icon">
+                  <i class="fas fa-sliders-h {% if mode.active %}text-primary{% else %}text-muted{% endif %}"></i>
+                </div>
+                <div class="oh-mode-meta">
+                  <div class="oh-mode-title">{{ mode.description }}</div>
+                  <div class="oh-mode-sub">{{ mode.name }}</div>
+                </div>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="text-muted small">{{ ts('No modes created yet.') }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<form method="POST" action="/admin/HomePack" id="devicesDeleteForm" class="d-none">
+  <input type="hidden" name="action" value="delete_object">
+  <input type="hidden" name="object_name" id="devicesDeleteObjectName" value="">
+</form>
+
+<!-- Модалка: комната -->
+<div class="modal fade" id="addRoomModal" tabindex="-1" aria-labelledby="addRoomModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <form method="POST" action="/admin/HomePack" class="modal-content">
+      <input type="hidden" name="action" value="add_room">
+      <div class="modal-header">
+        <h5 class="modal-title" id="addRoomModalLabel">
+          <i class="fas fa-door-open me-2 text-secondary"></i>{{ ts('Add room') }}
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label" for="roomNameInput">{{ ts('Object name') }}</label>
+          <input type="text"
+                 id="roomNameInput"
+                 name="room_name"
+                 class="form-control"
+                 placeholder="LivingRoom"
+                 value="{{ form_state.room_name }}"
+                 required>
+        </div>
+        <div class="mb-0">
+          <label class="form-label" for="roomDescInput">{{ ts('Title / description') }}</label>
+          <input type="text"
+                 id="roomDescInput"
+                 name="room_description"
+                 class="form-control"
+                 placeholder="{{ ts('Title / description') }}"
+                 value="{{ form_state.room_description }}">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ _('Cancel') }}</button>
+        <button type="submit" class="btn btn-primary">
+          <i class="fas fa-plus me-1"></i>{{ ts('Add room') }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Модалка: режим -->
+<div class="modal fade" id="addModeModal" tabindex="-1" aria-labelledby="addModeModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <form method="POST" action="/admin/HomePack" class="modal-content">
+      <input type="hidden" name="action" value="add_mode">
+      <div class="modal-header">
+        <h5 class="modal-title" id="addModeModalLabel">
+          <i class="fas fa-sliders-h me-2 text-primary"></i>{{ ts('Add mode') }}
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label" for="modeNameInput">{{ ts('Object name') }}</label>
+          <input type="text"
+                 id="modeNameInput"
+                 name="mode_name"
+                 class="form-control"
+                 placeholder="Night"
+                 value="{{ form_state.mode_name }}"
+                 required>
+        </div>
+        <div class="mb-0">
+          <label class="form-label" for="modeDescInput">{{ ts('Title / description') }}</label>
+          <input type="text"
+                 id="modeDescInput"
+                 name="mode_description"
+                 class="form-control"
+                 placeholder="{{ ts('Title / description') }}"
+                 value="{{ form_state.mode_description }}">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ _('Cancel') }}</button>
+        <button type="submit" class="btn btn-outline-primary">
+          <i class="fas fa-plus me-1"></i>{{ ts('Add mode') }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Модалка: устройство -->
+<div class="modal fade" id="addDeviceModal" tabindex="-1" aria-labelledby="addDeviceModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <form method="POST" action="/admin/HomePack" class="modal-content" id="addDeviceForm">
+      <input type="hidden" name="action" value="add_device">
+      <input type="hidden" name="device_type" id="selectedDeviceTypeInput" value="{{ form_state.device_type }}">
+      <div class="modal-header">
+        <h5 class="modal-title" id="addDeviceModalLabel">
+          <i class="fas fa-plus-circle me-2 text-success"></i>{{ ts('Add device') }}
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        {% if not rooms %}
+        <div class="alert alert-warning py-2 mb-3">
+          <i class="fas fa-exclamation-triangle me-2"></i>{{ ts('Add a room first') }}
+        </div>
+        {% endif %}
+
+        {% if controller_types %}
+        <div class="small text-muted fw-semibold mb-2">{{ ts('Controllers group') }}</div>
+        <div class="row g-2 mb-3">
+          {% for item in controller_types %}
+          <div class="col-6 col-sm-4 col-md-3 col-xl-2">
+            <div class="card h-100 mb-0 border device-type-card {% if form_state.device_type == item.name %}active{% endif %}"
+                 data-device-type="{{ item.name }}"
+                 role="button"
+                 tabindex="0">
+              <div class="card-body p-2 d-flex align-items-center gap-2">
+                <span class="device-type-icon flex-shrink-0" style="color: {{ item.color }}; background-color: rgba(128,128,128,0.1);">
+                  <i class="{{ item.icon }}"></i>
+                </span>
+                <span class="small fw-semibold lh-sm">{{ item.title }}</span>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if sensor_types %}
+        <div class="small text-muted fw-semibold mb-2">{{ ts('Sensors group') }}</div>
+        <div class="row g-2 mb-3">
+          {% for item in sensor_types %}
+          <div class="col-6 col-sm-4 col-md-3 col-xl-2">
+            <div class="card h-100 mb-0 border device-type-card {% if form_state.device_type == item.name %}active{% endif %}"
+                 data-device-type="{{ item.name }}"
+                 role="button"
+                 tabindex="0">
+              <div class="card-body p-2 d-flex align-items-center gap-2">
+                <span class="device-type-icon flex-shrink-0" style="color: {{ item.color }}; background-color: rgba(128,128,128,0.1);">
+                  <i class="{{ item.icon }}"></i>
+                </span>
+                <span class="small fw-semibold lh-sm">{{ item.title }}</span>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if other_types %}
+        <div class="row g-2 mb-3">
+          {% for item in other_types %}
+          <div class="col-6 col-sm-4 col-md-3 col-xl-2">
+            <div class="card h-100 mb-0 border device-type-card {% if form_state.device_type == item.name %}active{% endif %}"
+                 data-device-type="{{ item.name }}"
+                 role="button"
+                 tabindex="0">
+              <div class="card-body p-2 d-flex align-items-center gap-2">
+                <span class="device-type-icon flex-shrink-0" style="color: {{ item.color }}; background-color: rgba(128,128,128,0.1);">
+                  <i class="{{ item.icon }}"></i>
+                </span>
+                <span class="small fw-semibold lh-sm">{{ item.title }}</span>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        <div class="row g-2 align-items-end pt-2 border-top">
+          <div class="col-12 col-md-4">
+            <label class="form-label small mb-1" for="deviceNameInput">{{ ts('Object name') }}</label>
+            <input type="text"
+                   id="deviceNameInput"
+                   name="device_name"
+                   class="form-control"
+                   placeholder="KitchenLamp"
+                   value="{{ form_state.device_name }}"
+                   required>
+          </div>
+          <div class="col-12 col-md-4">
+            <label class="form-label small mb-1" for="deviceDescInput">{{ ts('Title / description') }}</label>
+            <input type="text"
+                   id="deviceDescInput"
+                   name="device_description"
+                   class="form-control"
+                   placeholder="{{ ts('Title / description') }}"
+                   value="{{ form_state.device_description }}">
+          </div>
+          <div class="col-12 col-md-4">
+            <label class="form-label small mb-1" for="deviceRoomSelect">{{ ts('Room') }}</label>
+            <select id="deviceRoomSelect" name="device_room" class="form-select" {% if not rooms %}disabled{% endif %}>
+              {% if rooms %}
+                {% for room in rooms %}
+                <option value="{{ room.name }}" {% if form_state.device_room == room.name %}selected{% endif %}>
+                  {{ room.description }}
+                </option>
+                {% endfor %}
+              {% else %}
+                <option value="">— {{ ts('Add a room first') }} —</option>
+              {% endif %}
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ _('Cancel') }}</button>
+        <button type="submit" class="btn btn-success" {% if not rooms %}disabled{% endif %}>
+          <i class="fas fa-plus me-1"></i>{{ ts('Create device') }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block javascripts %}
+{{ super() }}
+<script>
+  window.DevicesAdminI18n = {
+    deleteObject: {{ ts('Delete object?')|tojson }}
+  };
+
+  function devicesDeleteObject(objectName, objectLabel) {
+    if (!objectName) return;
+    const label = objectLabel || objectName;
+    const i18n = window.DevicesAdminI18n || {};
+    const message = (i18n.deleteObject || 'Delete object?') + ' ' + label;
+    const runDelete = function () {
+      const form = document.getElementById('devicesDeleteForm');
+      const input = document.getElementById('devicesDeleteObjectName');
+      if (!form || !input) return;
+      input.value = objectName;
+      form.submit();
+    };
+    if (typeof showConfirm === 'function') {
+      showConfirm(message, { danger: true }).then(function (ok) {
+        if (ok) runDelete();
+      });
+      return;
+    }
+    if (window.confirm(message)) runDelete();
+  }
+
+  (function () {
+    const cards = document.querySelectorAll('.device-type-card');
+    const hiddenInput = document.getElementById('selectedDeviceTypeInput');
+    if (cards.length && hiddenInput) {
+      function selectCard(card) {
+        const typeName = card.getAttribute('data-device-type') || '';
+        hiddenInput.value = typeName;
+        cards.forEach(function (item) {
+          item.classList.toggle('active', item === card);
+        });
+      }
+
+      cards.forEach(function (card) {
+        card.addEventListener('click', function () {
+          selectCard(card);
+        });
+        card.addEventListener('keydown', function (event) {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            selectCard(card);
+          }
+        });
+      });
+    }
+
+    const openModalId = {{ (open_modal or '')|tojson }};
+    if (openModalId) {
+      const modalEl = document.getElementById(openModalId);
+      if (modalEl && typeof bootstrap !== 'undefined') {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+      }
+    }
+  })();
+</script>
+{% endblock %}

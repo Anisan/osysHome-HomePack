@@ -1,0 +1,32 @@
+name: OpenClose
+title: Door / window sensor
+parent: Sensors
+version: 4
+device_profile: open_close
+description: Door / window sensor
+params:
+  icon: fas fa-door-closed
+  color: "#FF9800"
+  group: sensors
+  sort_order: 2
+template: |
+  {% extends "Sensors" %}
+  {% block card_class %}{% if object.status|int != 1 %} is-on{% endif %}{% endblock %}
+  {% block object_icon %}<i class="fas {% if object.status|int == 1 %}fa-door-closed text-success{% else %}fa-door-open text-warning{% endif %}"></i>{% endblock %}
+  {% block object_reading %}
+    <div class="oh-dev-reading is-text {% if object.status|int != 1 %}is-alert{% endif %}">
+      <span class="v">{% if object.status|int == 1 %}Закрыто{% else %}Открыто{% endif %}</span>
+    </div>
+  {% endblock %}
+properties:
+  status:
+    type: int
+    history: 180
+    method: updatedData
+    description: Status
+    params:
+      icon: fas fa-door-open
+      color: "#FF9800"
+      group: state
+      sort_order: 1
+methods: {}

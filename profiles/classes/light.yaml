@@ -1,0 +1,48 @@
+name: Light
+title: Illuminance sensor
+parent: Sensors
+version: 6
+device_profile: light
+description: Illuminance sensor
+params:
+  icon: fas fa-sun
+  color: "#FFB300"
+  group: sensors
+  sort_order: 6
+template: |
+  {% extends "Sensors" %}
+  {% block object_icon %}<i class="fas fa-sun text-warning"></i>{% endblock %}
+  {% block object_reading %}
+    <div class="oh-dev-reading">
+      <span class="v">{{ object.value if object.value is not none else '—' }}</span>
+      <span class="u">lux</span>
+    </div>
+  {% endblock %}
+properties:
+  value:
+    type: int
+    history: 7
+    method: onChangeValue
+    description: Value
+    params:
+      icon: fas fa-sun
+      color: "#FFB300"
+      group: state
+      sort_order: 1
+      unit: lux
+methods:
+  onChangeValue:
+    description: Illuminance changed
+    call_parent: -1
+    params:
+      icon: fas fa-sun
+      color: "#FFB300"
+      group: state
+      sort_order: 1
+      advanced: true
+    code: |
+      self.keepAlive()
+      room_name = str(getattr(self, "location", None) or "").strip()
+      if not room_name:
+          return
+      setProperty(room_name + ".light", (params or {}).get("NEW_VALUE"), source=self.name)

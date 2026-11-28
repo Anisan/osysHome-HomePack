@@ -1,0 +1,16 @@
+name: Relay
+title: Relay
+parent: Controllers
+version: 2
+device_profile: relay
+description: Relay
+params:
+  icon: fas fa-lightbulb
+  color: "#FFC107"
+  group: controllers
+  sort_order: 1
+template: |
+  {% extends "Controllers" %}
+  {% block object_icon %}<i class="fas fa-lightbulb {% if object.status != 1 %}text-muted{% endif %}" {% if object.status == 1 %}style="color:#f5b400"{% endif %}></i>{% endblock %}
+properties: {}
+methods: {}

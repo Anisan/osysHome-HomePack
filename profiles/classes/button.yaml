@@ -1,0 +1,32 @@
+name: Button
+title: Button
+parent: Sensors
+version: 4
+device_profile: button
+description: Button
+params:
+  icon: fas fa-hand-pointer
+  color: "#9C27B0"
+  group: sensors
+  sort_order: 5
+template: |
+  {% extends "Sensors" %}
+  {% block card_class %}{% if object.status|int == 1 %} is-on{% endif %}{% endblock %}
+  {% block object_icon %}<i class="fas fa-hand-pointer" style="color:#9C27B0"></i>{% endblock %}
+  {% block object_reading %}
+    <div class="oh-dev-reading is-text {% if object.status|int == 1 %}is-active{% endif %}">
+      <span class="v">{% if object.status|int == 1 %}Нажата{% else %}Ожидание{% endif %}</span>
+    </div>
+  {% endblock %}
+properties:
+  status:
+    type: int
+    history: 7
+    method: updatedData
+    description: Status
+    params:
+      icon: fas fa-hand-pointer
+      color: "#9C27B0"
+      group: state
+      sort_order: 1
+methods: {}

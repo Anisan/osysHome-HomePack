@@ -1,0 +1,92 @@
+name: Economy
+class: Mode
+version: 6
+description: Economy mode
+params:
+  icon: fas fa-leaf
+  color: "#4CAF50"
+  group: modes
+  sort_order: 2
+template: |
+  <link rel="stylesheet" href="/HomePack/static/device-cards.css">
+  <div class="oh-mode {% if object.active %}is-on{% endif %}">
+    <div class="oh-mode-icon">
+      <i class="fas fa-leaf {% if object.active %}text-success{% else %}text-muted{% endif %}"></i>
+    </div>
+    <div class="oh-mode-meta">
+      <div class="oh-mode-title">{{ object.description or object.name }}</div>
+      <div class="oh-mode-sub">{% if object.active %}Активен{% else %}Выкл{% endif %}</div>
+    </div>
+    <button type="button"
+            class="oh-mode-power {% if object.active %}is-on{% endif %}"
+            title="Переключить"
+            onclick="event.stopPropagation(); setProperty('{{ object.name }}.active', {{ 'false' if object.active else 'true' }})">
+      <i class="fas fa-power-off"></i>
+    </button>
+  </div>
+properties:
+  timeoutOff:
+    type: int
+    history: 0
+    description: Economy turn-off timeout (minutes)
+    params:
+      icon: fas fa-clock
+      color: "#4CAF50"
+      group: settings
+      sort_order: 10
+      default_value: "5"
+      min: 1
+      max: 180
+      unit: min
+      editor: true
+methods:
+  changedActive:
+    description: Economy mode reaction for rooms
+    call_parent: 0
+    params:
+      icon: fas fa-leaf
+      color: "#4CAF50"
+      group: state
+      sort_order: 1
+      advanced: true
+    code: |
+      new_val = (params or {}).get("NEW_VALUE")
+      is_active = bool(new_val)
+      rooms = getObjectsByClass("Room", False) or []
+      if not is_active:
+          for room in rooms:
+              try:
+                  clearTimeout(room.name + "_turnOff_timeout")
+              except Exception as ex:
+                  logger.warning("Economy: clearTimeout '%s': %s", getattr(room, "name", "?"), ex)
+          return
+      try:
+          timeoutoff = int(getattr(self, "timeoutOff", 0) or 0)
+      except Exception:
+          timeoutoff = 0
+      if timeoutoff <= 0:
+          return
+      timeout_sec = 60 * timeoutoff
+      now = get_now_to_utc()
+      for room in rooms:
+          try:
+              if int(getattr(room, "motion", 0) or 0) != 0:
+                  continue
+              last_changed = room.getProperty("motion", "changed_utc")
+              elapsed = None
+              if last_changed is not None:
+                  try:
+                      elapsed = (now - last_changed).total_seconds()
+                  except Exception:
+                      elapsed = None
+              if elapsed is not None and elapsed >= timeout_sec:
+                  room.callMethod("turnOff", source="Economy")
+              elif elapsed is not None:
+                  remaining = int(timeout_sec - elapsed)
+                  if remaining < 1:
+                      remaining = 1
+                  room.callMethodTimeout("turnOff", remaining, source="Economy")
+              else:
+                  room.callMethodTimeout("turnOff", timeout_sec, source="Economy")
+          except Exception as ex:
+              logger.warning("Economy: комната '%s': %s", getattr(room, "name", "?"), ex)

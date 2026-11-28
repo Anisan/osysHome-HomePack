@@ -1,0 +1,81 @@
+name: Plant
+title: Plant sensor
+parent: Sensors
+version: 4
+device_profile: plant
+description: Plant sensor
+params:
+  icon: fas fa-leaf
+  color: "#4CAF50"
+  group: sensors
+  sort_order: 10
+template: |
+  {% extends "Sensors" %}
+  {% block object_icon %}<i class="fas fa-leaf text-success"></i>{% endblock %}
+  {% block object_reading %}
+    <div class="oh-dev-reading">
+      <span class="v">{{ object.soil if object.soil is not none else '—' }}</span>
+      <span class="u">почва</span>
+    </div>
+  {% endblock %}
+  {% block object_ext %}
+    {% if object.temp is not none or object.hum is not none %}
+    <div class="oh-dev-metrics is-compact">
+      {% if object.temp is not none %}
+      <div class="oh-dev-metric">
+        <span class="v">{{ object.temp }}</span><span class="u">°</span>
+      </div>
+      {% endif %}
+      {% if object.hum is not none %}
+      <div class="oh-dev-metric">
+        <span class="v">{{ object.hum|round(0)|int }}</span><span class="u">%</span>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+  {% endblock %}
+properties:
+  soil:
+    type: float
+    history: 30
+    method: updatedData
+    description: Soil moisture
+    params:
+      icon: fas fa-seedling
+      color: "#4CAF50"
+      group: state
+      sort_order: 1
+      unit: "%"
+      min: 0
+      max: 100
+  temp:
+    type: float
+    history: 30
+    description: Temperature
+    params:
+      icon: fas fa-thermometer-half
+      color: "#FF5722"
+      group: state
+      sort_order: 2
+      unit: "°C"
+  hum:
+    type: float
+    history: 30
+    description: Humidity
+    params:
+      icon: fas fa-tint
+      color: "#2196F3"
+      group: state
+      sort_order: 3
+      unit: "%"
+  illuminance:
+    type: float
+    history: 30
+    description: Illuminance
+    params:
+      icon: fas fa-sun
+      color: "#FFB300"
+      group: state
+      sort_order: 4
+      unit: lux
+methods: {}

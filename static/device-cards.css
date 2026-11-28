@@ -1,0 +1,591 @@
+/* Карточки HomePack — спокойная иерархия в духе Home */
+.oh-dev {
+  --oh-bg: var(--bs-tertiary-bg);
+  --oh-bg-on: var(--bs-body-bg);
+  --oh-text: var(--bs-body-color);
+  --oh-muted: var(--bs-secondary-color);
+  --oh-icon-bg: rgba(var(--bs-body-color-rgb), 0.06);
+  --oh-accent: var(--bs-primary);
+  --oh-power-bg: rgba(var(--bs-body-color-rgb), 0.08);
+  --oh-power-fg: var(--bs-secondary-color);
+  --oh-power-on-bg: rgba(var(--bs-primary-rgb), 0.16);
+  --oh-power-on-fg: var(--bs-primary);
+  --oh-divider: rgba(var(--bs-body-color-rgb), 0.08);
+  --oh-alive-border: var(--oh-bg);
+  background: var(--oh-bg);
+  border: 1px solid transparent;
+  border-radius: 22px;
+  padding: 16px;
+  color: var(--oh-text);
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.oh-dev.is-on {
+  background: var(--oh-bg-on);
+  border-color: rgba(var(--bs-primary-rgb), 0.35);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.oh-dev.is-disabled {
+  opacity: 0.5;
+}
+
+.oh-dev-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.oh-dev-icon {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--oh-icon-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  flex-shrink: 0;
+}
+
+.oh-dev-alive {
+  position: absolute;
+  right: -1px;
+  top: -1px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--oh-alive-border);
+  background: #ff453a;
+}
+
+.oh-dev-alive.on {
+  background: #30d158;
+}
+
+.oh-dev-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.oh-dev-title {
+  font-weight: 600;
+  font-size: 0.92rem;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.oh-dev-sub {
+  color: var(--oh-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.oh-dev-side {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.oh-dev-batt {
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--oh-muted);
+  white-space: nowrap;
+}
+
+.oh-dev-power {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: var(--oh-power-bg);
+  color: var(--oh-power-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.oh-dev-power:hover {
+  transform: scale(1.05);
+}
+
+.oh-dev-power:active {
+  transform: scale(0.94);
+}
+
+.oh-dev-power.is-on {
+  background: var(--oh-power-on-bg);
+  color: var(--oh-power-on-fg);
+}
+
+.oh-dev-ext {
+  margin-top: 14px;
+}
+
+.oh-dev-ext:empty {
+  display: none;
+}
+
+.oh-dev-ext--controls {
+  padding-top: 12px;
+  border-top: 1px solid var(--oh-divider);
+}
+
+/* Показание справа в шапке (Home-like) */
+.oh-dev-reading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1;
+}
+
+.oh-dev-reading .v {
+  font-size: 1.55rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+.oh-dev-reading .u {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--oh-muted);
+  letter-spacing: 0.01em;
+  text-transform: lowercase;
+}
+
+.oh-dev-reading.is-text {
+  flex-direction: row;
+  align-items: center;
+}
+
+.oh-dev-reading.is-text .v {
+  font-size: 0.88rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--oh-muted);
+}
+
+.oh-dev-reading.is-text.is-alert .v,
+.oh-dev-reading.is-text.is-active .v {
+  color: var(--oh-text);
+}
+
+.oh-dev-reading.is-alert .v {
+  color: #ff453a;
+}
+
+/* Ряд метрик без иконок и разделителей */
+.oh-dev-metrics {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+}
+
+.oh-dev-metric {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1px;
+  line-height: 1;
+}
+
+.oh-dev-metric .v {
+  font-size: 1.7rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.oh-dev-metric .u {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--oh-muted);
+  letter-spacing: -0.02em;
+  margin-left: 1px;
+}
+
+.oh-dev-metric.is-secondary .v {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--oh-muted);
+}
+
+.oh-dev-metric.is-secondary .u {
+  font-size: 0.85rem;
+}
+
+.oh-dev-metrics.is-compact .oh-dev-metric .v {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--oh-muted);
+}
+
+.oh-dev-metrics.is-compact .oh-dev-metric .u {
+  font-size: 0.75rem;
+}
+
+/* Совместимость со старыми chip-разметками */
+.oh-dev-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 18px;
+}
+
+.oh-dev-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 0.85rem;
+}
+
+.oh-dev-chip i {
+  display: none;
+}
+
+.oh-dev-chip .v {
+  font-size: 1.35rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.oh-dev-chip .u {
+  color: var(--oh-muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.oh-dev-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 1.7rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.oh-dev-value .u {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--oh-muted);
+}
+
+.oh-dev-state {
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: var(--oh-muted);
+}
+
+.oh-dev-range {
+  width: 100%;
+  accent-color: var(--oh-accent);
+  margin: 0;
+}
+
+.oh-dev-temps {
+  display: flex;
+  gap: 6px;
+}
+
+.oh-dev-temp {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.oh-dev-temp.is-active,
+.oh-dev-temp:focus-visible {
+  border-color: var(--oh-accent);
+}
+
+.oh-dev-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.oh-dev-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 980px;
+  border: none;
+  background: rgba(var(--bs-body-color-rgb), 0.08);
+  color: var(--oh-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.oh-dev-mode:hover {
+  color: var(--oh-text);
+}
+
+.oh-dev-mode.is-active {
+  color: var(--oh-power-on-fg);
+  background: var(--oh-power-on-bg);
+}
+
+/* Комната */
+.oh-room {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--bs-tertiary-bg);
+  background-size: cover;
+  background-position: center;
+  color: var(--bs-body-color);
+  border: 1px solid transparent;
+  min-height: 110px;
+  height: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.oh-room.has-bg {
+  color: #fff;
+}
+
+.oh-room-overlay {
+  display: none;
+}
+
+.oh-room.has-bg .oh-room-overlay {
+  display: block;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+.oh-room-body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+}
+
+.oh-room-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.oh-room-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--bs-body-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 0 0 1px var(--bs-border-color);
+}
+
+.oh-room-title {
+  font-weight: 600;
+  font-size: 0.95rem;
+  line-height: 1.2;
+}
+
+.oh-room-sub {
+  color: var(--bs-secondary-color);
+  font-size: 0.8rem;
+  margin-top: 2px;
+}
+
+.oh-room.has-bg .oh-room-sub,
+.oh-room.has-bg .oh-room-motion {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.oh-room-metrics {
+  display: flex;
+  gap: 12px;
+  font-size: 0.8rem;
+}
+
+.oh-room-col {
+  flex: 1;
+  min-width: 0;
+}
+
+.oh-room-metric {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.oh-room-metric i {
+  width: 14px;
+  text-align: center;
+  font-size: 0.75rem;
+}
+
+.oh-room-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.oh-room-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--bs-border-color);
+  background: var(--bs-body-bg);
+  color: var(--bs-secondary-color);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+
+.oh-room-btn:hover,
+.oh-room-btn:focus-visible {
+  color: var(--bs-primary);
+  border-color: var(--bs-primary);
+  outline: none;
+}
+
+.oh-room.has-bg .oh-room-btn {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #fff;
+}
+
+.oh-room.has-bg .oh-room-btn:hover,
+.oh-room.has-bg .oh-room-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: #fff;
+}
+
+/* Режим */
+.oh-mode {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--bs-tertiary-bg);
+  color: var(--bs-body-color);
+  border: 1px solid transparent;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.oh-mode.is-on {
+  background: var(--bs-body-bg);
+  border-color: var(--bs-primary);
+  box-shadow: 0 0 0 1px rgba(var(--bs-primary-rgb), 0.18);
+}
+
+.oh-mode-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: var(--bs-body-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  box-shadow: inset 0 0 0 1px var(--bs-border-color);
+}
+
+.oh-mode-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.oh-mode-title {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.oh-mode-sub {
+  color: var(--bs-secondary-color);
+  font-size: 0.8rem;
+  margin-top: 2px;
+}
+
+.oh-mode-power {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: var(--bs-body-bg);
+  color: var(--bs-secondary-color);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 2px rgba(var(--bs-body-color-rgb), 0.12),
+    inset 0 0 0 1px var(--bs-border-color);
+  cursor: pointer;
+}
+
+.oh-mode-power.is-on {
+  background: rgba(var(--bs-primary-rgb), 0.18);
+  color: var(--bs-primary);
+}
+
+/* Превью на админ-странице */
+.oh-dev-preview {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+  height: 100%;
+}
+
+.oh-dev-preview:hover .oh-dev,
+.oh-dev-preview:hover .oh-room,
+.oh-dev-preview:hover .oh-mode {
+  border-color: var(--bs-primary);
+}

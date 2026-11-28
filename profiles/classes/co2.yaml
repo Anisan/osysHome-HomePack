@@ -1,0 +1,33 @@
+name: CO2
+title: CO2 sensor
+parent: Sensors
+version: 4
+device_profile: co2
+description: CO2 sensor
+params:
+  icon: fas fa-wind
+  color: "#4CAF50"
+  group: sensors
+  sort_order: 7
+template: |
+  {% extends "Sensors" %}
+  {% block object_icon %}<i class="fas fa-wind text-success"></i>{% endblock %}
+  {% block object_reading %}
+    <div class="oh-dev-reading">
+      <span class="v">{{ object.value if object.value is not none else '—' }}</span>
+      <span class="u">ppm</span>
+    </div>
+  {% endblock %}
+properties:
+  value:
+    type: int
+    history: 7
+    method: updatedData
+    description: Value
+    params:
+      icon: fas fa-wind
+      color: "#4CAF50"
+      group: state
+      sort_order: 1
+      unit: ppm
+methods: {}

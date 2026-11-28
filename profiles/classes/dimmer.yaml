@@ -1,0 +1,43 @@
+name: Dimmer
+title: Dimmer
+parent: Controllers
+version: 2
+device_profile: dimmer
+description: Dimmer
+params:
+  icon: fas fa-sliders-h
+  color: "#FFB300"
+  group: controllers
+  sort_order: 3
+template: |
+  {% extends "Controllers" %}
+  {% block object_icon %}<i class="fas fa-lightbulb {% if object.status != 1 %}text-muted{% endif %}" {% if object.status == 1 %}style="color:#f5b400"{% endif %}></i>{% endblock %}
+  {% block object_status %}
+    {% if object.status == 1 %}Вкл{% else %}Выкл{% endif %}{% if object.level is not none %} · {{ object.level }}%{% endif %}
+  {% endblock %}
+  {% block object_ext %}
+    <div class="d-flex align-items-center gap-2">
+      <i class="fas fa-sun text-warning"></i>
+      <input type="range"
+             class="oh-dev-range form-range"
+             min="0"
+             max="100"
+             value="{{ object.level if object.level is not none else 0 }}"
+             onchange="setProperty('{{ object.name }}.level', this.value)">
+      <span class="small text-muted" style="min-width:2.5rem;text-align:right">{{ object.level if object.level is not none else 0 }}%</span>
+    </div>
+  {% endblock %}
+properties:
+  level:
+    type: int
+    history: 60
+    description: Brightness level
+    params:
+      icon: fas fa-sun
+      color: "#FFC107"
+      group: state
+      sort_order: 2
+      min: 0
+      max: 100
+      unit: "%"
+methods: {}

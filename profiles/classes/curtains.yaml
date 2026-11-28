@@ -1,0 +1,43 @@
+name: Curtains
+title: Curtains
+parent: Controllers
+version: 2
+device_profile: curtains
+description: Curtains
+params:
+  icon: fas fa-columns
+  color: "#795548"
+  group: controllers
+  sort_order: 5
+template: |
+  {% extends "Controllers" %}
+  {% block object_icon %}<i class="fas fa-columns {% if object.status == 1 %}text-secondary{% else %}text-muted{% endif %}"></i>{% endblock %}
+  {% block object_status %}
+    {% if object.status == 1 %}Открыты{% else %}Закрыты{% endif %}{% if object.position is not none %} · {{ object.position }}%{% endif %}
+  {% endblock %}
+  {% block object_ext %}
+    <div class="d-flex align-items-center gap-2">
+      <i class="fas fa-arrows-alt-h text-muted"></i>
+      <input type="range"
+             class="oh-dev-range form-range"
+             min="0"
+             max="100"
+             value="{{ object.position if object.position is not none else 0 }}"
+             onchange="setProperty('{{ object.name }}.position', this.value)">
+      <span class="small text-muted" style="min-width:2.5rem;text-align:right">{{ object.position if object.position is not none else 0 }}%</span>
+    </div>
+  {% endblock %}
+properties:
+  position:
+    type: int
+    history: 0
+    description: Open position
+    params:
+      icon: fas fa-arrows-alt-h
+      color: "#795548"
+      group: state
+      sort_order: 2
+      min: 0
+      max: 100
+      unit: "%"
+methods: {}

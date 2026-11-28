@@ -1,0 +1,295 @@
+{% extends "layouts/module_admin.html" %}
+{% from "macros/select.html" import render_linked_select %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="/admin/HomePack">{{ _('HomePack') }}</a></li>
+<li class="breadcrumb-item"><a href="/admin/HomePack?tab={{ back_tab }}">{{ ts(back_tab_label) }}</a></li>
+<li class="breadcrumb-item">{{ object_description }}</li>
+{% endblock %}
+
+{% macro render_editor_field(field) %}
+{% if field.options_source %}
+  {% set link_obj = namespace(name='prop_' ~ field.name, data=(field.value if field.value is not none else '')) %}
+  {% set object_label %}
+  <span class="d-inline-flex align-items-center gap-2">
+    <i class="{{ field.icon }}" style="color: {{ field.color }}"></i>
+    <span>{{ field.label }}</span>
+  </span>
+  {% endset %}
+  {% set oclass = field.options_class or ('Room' if field.options_source == 'rooms' else '') %}
+  {{ render_linked_select(
+       link_obj,
+       none,
+       none,
+       label_object=object_label,
+       object_class=oclass if oclass else none
+  ) }}
+{% else %}
+<div class="mb-3">
+  <label class="form-label d-flex align-items-center gap-2" for="prop_{{ field.name }}">
+    <i class="{{ field.icon }}" style="color: {{ field.color }}"></i>
+    <span>{{ field.label }}</span>
+    {% if field.unit %}<span class="text-muted small">{{ field.unit }}</span>{% endif %}
+  </label>
+
+  {% if field.read_only %}
+    <input type="text" class="form-control" value="{{ field.value if field.value is not none else '' }}" disabled>
+  {% elif field.image %}
+    <div class="devices-image-editor" data-image-editor>
+      <div class="devices-image-preview mb-2{% if not field.value %} d-none{% endif %}"
+           data-image-preview
+           {% if field.value %}style="background-image: url('{{ field.value }}');"{% endif %}></div>
+      <div class="input-group mb-2">
+        <input type="text"
+               class="form-control"
+               id="prop_{{ field.name }}"
+               name="prop_{{ field.name }}"
+               value="{{ field.value if field.value is not none else '' }}"
+               placeholder="{{ ts('Image URL') }}"
+               data-image-url>
+        <button type="button"
+                class="btn btn-outline-secondary"
+                data-image-clear
+                title="{{ ts('Clear image') }}">
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
+      <input type="hidden" name="prop_{{ field.name }}_clear" value="0" data-image-clear-flag>
+      <input type="file"
+             class="form-control"
+             id="prop_{{ field.name }}_file"
+             name="prop_{{ field.name }}_file"
+             accept="image/*"
+             data-image-file>
+      <div class="form-text">{{ ts('Upload image') }}</div>
+    </div>
+  {% elif field.type == 'bool' %}
+    <div class="form-check form-switch">
+      <input class="form-check-input"
+             type="checkbox"
+             role="switch"
+             id="prop_{{ field.name }}"
+             name="prop_{{ field.name }}"
+             value="1"
+             {% if field.value %}checked{% endif %}>
+      <label class="form-check-label" for="prop_{{ field.name }}">
+        {% if field.value %}{{ ts('On') }}{% else %}{{ ts('Off') }}{% endif %}
+      </label>
+    </div>
+  {% elif field.options %}
+    <select class="form-select" id="prop_{{ field.name }}" name="prop_{{ field.name }}">
+      <option value="">—</option>
+      {% for opt in field.options %}
+      <option value="{{ opt.value }}" {% if field.value == opt.value %}selected{% endif %}>
+        {{ opt.label }}
+      </option>
+      {% endfor %}
+    </select>
+  {% elif field.type == 'enum' and field.enum_values %}
+    <select class="form-select" id="prop_{{ field.name }}" name="prop_{{ field.name }}">
+      {% for key, label in field.enum_values.items() %}
+      <option value="{{ key }}" {% if field.value|string == key|string %}selected{% endif %}>
+        {{ label }}
+      </option>
+      {% endfor %}
+    </select>
+  {% elif field.type in ('int', 'integer', 'float') %}
+    <input type="number"
+           class="form-control"
+           id="prop_{{ field.name }}"
+           name="prop_{{ field.name }}"
+           value="{{ field.value if field.value is not none else '' }}"
+           {% if field.min is not none %}min="{{ field.min }}"{% endif %}
+           {% if field.max is not none %}max="{{ field.max }}"{% endif %}
+           {% if field.type == 'float' %}step="any"{% else %}step="1"{% endif %}>
+  {% else %}
+    <input type="text"
+           class="form-control"
+           id="prop_{{ field.name }}"
+           name="prop_{{ field.name }}"
+           value="{{ field.value if field.value is not none else '' }}">
+  {% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+{% block module %}
+{% if message %}
+<div class="alert alert-{{ message_type or 'success' }} alert-dismissible fade show" role="alert">
+  {{ message }}
+  <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+{% endif %}
+
+<div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+  <div>
+    <h5 class="mb-1">
+      <i class="fas fa-pen me-2 text-primary"></i>{{ ts('Edit object') }}
+    </h5>
+    <div class="text-muted small">{{ object_name }}</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="/admin/HomePack?tab={{ back_tab }}" class="btn btn-sm btn-outline-secondary">
+      <i class="fas fa-arrow-left me-1"></i>{{ _('Back') }}
+    </a>
+    <a href="{{ objects_editor_url }}" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener">
+      <i class="fas fa-external-link-alt me-1"></i>{{ ts('Open in editor') }}
+    </a>
+  </div>
+</div>
+
+<div class="card mb-0">
+  <div class="card-body">
+    <form method="POST"
+          action="/admin/HomePack?view=editor&object={{ object_name|urlencode }}"
+          id="devicesObjectEditorForm"
+          enctype="multipart/form-data">
+      <input type="hidden" name="action" value="save_object">
+      <input type="hidden" name="object_name" value="{{ object_name }}">
+
+      <ul class="nav nav-tabs mb-3" id="devicesEditorTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+          <button class="nav-link active"
+                  id="tab-editor-main-btn"
+                  data-bs-toggle="tab"
+                  data-bs-target="#tab-editor-main"
+                  type="button"
+                  role="tab"
+                  aria-controls="tab-editor-main"
+                  aria-selected="true">
+            <i class="fas fa-info-circle me-1"></i>{{ ts('Main') }}
+          </button>
+        </li>
+        {% for group in field_groups %}
+        <li class="nav-item" role="presentation">
+          <button class="nav-link"
+                  id="tab-editor-{{ group.key }}-btn"
+                  data-bs-toggle="tab"
+                  data-bs-target="#tab-editor-{{ group.key }}"
+                  type="button"
+                  role="tab"
+                  aria-controls="tab-editor-{{ group.key }}"
+                  aria-selected="false">
+            {{ group.label }}
+            <span class="badge bg-secondary ms-1">{{ group.fields|length }}</span>
+          </button>
+        </li>
+        {% endfor %}
+      </ul>
+
+      <div class="tab-content" id="devicesEditorTabContent">
+        <div class="tab-pane fade show active"
+             id="tab-editor-main"
+             role="tabpanel"
+             aria-labelledby="tab-editor-main-btn"
+             tabindex="0">
+          <div class="mb-3">
+            <label class="form-label" for="objectDescriptionInput">{{ ts('Title / description') }}</label>
+            <input type="text"
+                   class="form-control"
+                   id="objectDescriptionInput"
+                   name="object_description"
+                   value="{{ object_description }}">
+          </div>
+          {% if not field_groups %}
+          <div class="text-muted small">{{ ts('No editable properties') }}</div>
+          {% endif %}
+        </div>
+
+        {% for group in field_groups %}
+        <div class="tab-pane fade"
+             id="tab-editor-{{ group.key }}"
+             role="tabpanel"
+             aria-labelledby="tab-editor-{{ group.key }}-btn"
+             tabindex="0">
+          {% for field in group.fields %}
+            {{ render_editor_field(field) }}
+          {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="d-flex justify-content-end gap-2 pt-3 border-top">
+        <a href="/admin/HomePack?tab={{ back_tab }}" class="btn btn-outline-secondary">{{ _('Cancel') }}</a>
+        <button type="submit" class="btn btn-primary">
+          <i class="fas fa-save me-1"></i>{{ ts('Save') }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<style>
+.devices-image-preview {
+  width: 100%;
+  max-width: 420px;
+  height: 140px;
+  border-radius: 12px;
+  border: 1px solid var(--bs-border-color);
+  background-color: var(--bs-tertiary-bg);
+  background-size: cover;
+  background-position: center;
+}
+</style>
+
+<script>
+(function () {
+  document.querySelectorAll('[data-image-editor]').forEach(function (root) {
+    var urlInput = root.querySelector('[data-image-url]');
+    var fileInput = root.querySelector('[data-image-file]');
+    var preview = root.querySelector('[data-image-preview]');
+    var clearBtn = root.querySelector('[data-image-clear]');
+    var clearFlag = root.querySelector('[data-image-clear-flag]');
+    var objectUrl = null;
+
+    function setPreview(url) {
+      if (!preview) return;
+      if (url) {
+        preview.style.backgroundImage = "url('" + url.replace(/'/g, "\\'") + "')";
+        preview.classList.remove('d-none');
+      } else {
+        preview.style.backgroundImage = '';
+        preview.classList.add('d-none');
+      }
+    }
+
+    function revokeObjectUrl() {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+      }
+    }
+
+    if (urlInput) {
+      urlInput.addEventListener('input', function () {
+        if (clearFlag) clearFlag.value = '0';
+        revokeObjectUrl();
+        if (fileInput) fileInput.value = '';
+        setPreview((urlInput.value || '').trim());
+      });
+    }
+
+    if (fileInput) {
+      fileInput.addEventListener('change', function () {
+        revokeObjectUrl();
+        var file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+        if (clearFlag) clearFlag.value = '0';
+        objectUrl = URL.createObjectURL(file);
+        setPreview(objectUrl);
+      });
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () {
+        revokeObjectUrl();
+        if (urlInput) urlInput.value = '';
+        if (fileInput) fileInput.value = '';
+        if (clearFlag) clearFlag.value = '1';
+        setPreview('');
+      });
+    }
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,47 @@
+name: Motion
+title: Motion sensor
+parent: Sensors
+version: 6
+device_profile: motion
+description: Motion sensor
+params:
+  icon: fas fa-running
+  color: "#FFC107"
+  group: sensors
+  sort_order: 1
+template: |
+  {% extends "Sensors" %}
+  {% block card_class %}{% if object.status|int == 1 %} is-on{% endif %}{% endblock %}
+  {% block object_icon %}<i class="fas fa-running {% if object.status|int == 1 %}text-warning{% else %}text-muted{% endif %}"></i>{% endblock %}
+  {% block object_reading %}
+    <div class="oh-dev-reading is-text {% if object.status|int == 1 %}is-active{% endif %}">
+      <span class="v">{% if object.status|int == 1 %}Движение{% else %}Тихо{% endif %}</span>
+    </div>
+  {% endblock %}
+properties:
+  status:
+    type: int
+    history: 31
+    method: onChangeStatus
+    description: Status
+    params:
+      icon: fas fa-walking
+      color: "#FFC107"
+      group: state
+      sort_order: 1
+methods:
+  onChangeStatus:
+    description: Motion status changed
+    call_parent: -1
+    params:
+      icon: fas fa-walking
+      color: "#FFC107"
+      group: state
+      sort_order: 1
+      advanced: true
+    code: |
+      self.keepAlive()
+      room_name = str(getattr(self, "location", None) or "").strip()
+      if not room_name:
+          return
+      setProperty(room_name + ".motion", (params or {}).get("NEW_VALUE"), source=self.name)

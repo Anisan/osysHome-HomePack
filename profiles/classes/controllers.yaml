@@ -1,0 +1,119 @@
+name: Controllers
+title: Controllers
+parent: Devices
+version: 5
+device_profile: controllers
+description: Controllers
+params:
+  icon: fas fa-toggle-on
+  color: "#FFC107"
+  group: controllers
+  sort_order: 20
+template: |
+  {% extends "Devices" %}
+  {% block card_class %}{% if object.status == 1 %} is-on{% endif %}{% endblock %}
+  {% block object_icon %}<i class="fas fa-toggle-on {% if object.status == 1 %}text-warning{% else %}text-muted{% endif %}"></i>{% endblock %}
+  {% block object_status %}{% if object.status == 1 %}Вкл{% else %}Выкл{% endif %}{% endblock %}
+  {% block object_action %}
+    <button type="button"
+            class="oh-dev-power {% if object.status == 1 %}is-on{% endif %}"
+            title="Питание"
+            onclick="event.stopPropagation(); callMethod('{{ object.name }}.switch')">
+      <i class="fas fa-power-off"></i>
+    </button>
+  {% endblock %}
+  {% block object_info %}
+    {% set _ext %}{% block object_ext %}{% endblock %}{% endset %}
+    {% if _ext|trim %}
+      <div class="oh-dev-ext">{{ _ext|safe }}</div>
+    {% endif %}
+  {% endblock %}
+properties:
+  status:
+    type: int
+    history: 60
+    method: changedStatus
+    description: Status
+    params:
+      icon: fas fa-power-off
+      color: "#00991F"
+      group: state
+      sort_order: 1
+      min: 0
+      max: 1
+  turnOffOnNight:
+    type: bool
+    history: 0
+    description: Turn off when Night mode turns on
+    params:
+      icon: fas fa-moon
+      color: "#3F51B5"
+      group: modes
+      sort_order: 50
+      default_value: "false"
+      editor: true
+  turnOnOnNightOff:
+    type: bool
+    history: 0
+    description: Turn on when Night mode turns off
+    params:
+      icon: fas fa-sun
+      color: "#FFC107"
+      group: modes
+      sort_order: 51
+      default_value: "false"
+      editor: true
+  enableEconomyMode:
+    type: bool
+    history: 0
+    description: Turn off in economy mode
+    params:
+      icon: fas fa-leaf
+      color: "#4CAF50"
+      group: modes
+      sort_order: 52
+      default_value: "false"
+      editor: true
+methods:
+  turnOn:
+    description: Turn on
+    call_parent: -1
+    params:
+      icon: fas fa-toggle-on
+      color: "#00991F"
+      group: control
+      sort_order: 1
+    code: |
+      self.setProperty("status", 1, source)
+  turnOff:
+    description: Turn off
+    call_parent: -1
+    params:
+      icon: fas fa-toggle-off
+      color: "#607D8B"
+      group: control
+      sort_order: 2
+    code: |
+      self.setProperty("status", 0, source)
+  switch:
+    description: Toggle state
+    call_parent: 0
+    params:
+      icon: fas fa-exchange-alt
+      color: "#FFC107"
+      group: control
+      sort_order: 3
+    code: |
+      status = 0 if self.status == 1 else 1
+      self.setProperty("status", status, source)
+  changedStatus:
+    description: Status changed
+    call_parent: 0
+    params:
+      icon: fas fa-bell
+      color: "#00991F"
+      group: state
+      sort_order: 4
+      advanced: true
+    code: |
+      self.keepAlive()

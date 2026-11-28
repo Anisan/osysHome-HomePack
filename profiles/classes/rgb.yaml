@@ -1,0 +1,65 @@
+name: RGB
+title: RGB light
+parent: Controllers
+version: 2
+device_profile: rgb
+description: RGB light
+params:
+  icon: fas fa-palette
+  color: "#E91E63"
+  group: controllers
+  sort_order: 4
+template: |
+  {% extends "Controllers" %}
+  {% block object_icon %}<i class="fas fa-lightbulb {% if object.status != 1 %}text-muted{% endif %}" {% if object.status == 1 %}style="color:{{ object.color if object.color else '#f5b400' }}"{% endif %}></i>{% endblock %}
+  {% block object_status %}
+    {% if object.status == 1 %}Вкл{% else %}Выкл{% endif %}{% if object.brightness is not none %} · {{ object.brightness }}%{% endif %}
+  {% endblock %}
+  {% block object_ext %}
+    <div class="d-flex align-items-center gap-2 mb-2">
+      <input type="color"
+             class="form-control form-control-color"
+             style="width:2.2rem;height:2.2rem;padding:.15rem"
+             value="{{ object.color if object.color else '#ffffff' }}"
+             onchange="setProperty('{{ object.name }}.color', this.value)">
+      <i class="fas fa-sun text-warning"></i>
+      <input type="range"
+             class="oh-dev-range form-range flex-grow-1"
+             min="0"
+             max="100"
+             value="{{ object.brightness if object.brightness is not none else 100 }}"
+             onchange="setProperty('{{ object.name }}.brightness', this.value)">
+      <span class="small text-muted" style="min-width:2.5rem;text-align:right">{{ object.brightness if object.brightness is not none else 100 }}%</span>
+    </div>
+    <div class="oh-dev-temps" title="Температура света">
+      <button type="button" class="oh-dev-temp" style="background:linear-gradient(135deg,#ffb347,#ffcc70)" title="Закат" onclick="setProperty('{{ object.name }}.color', '#FFB347')"></button>
+      <button type="button" class="oh-dev-temp" style="background:linear-gradient(135deg,#ffd54f,#fff176)" title="Солнце" onclick="setProperty('{{ object.name }}.color', '#FFD54F')"></button>
+      <button type="button" class="oh-dev-temp" style="background:linear-gradient(135deg,#fff9c4,#ffffff)" title="День" onclick="setProperty('{{ object.name }}.color', '#FFFDE7')"></button>
+      <button type="button" class="oh-dev-temp" style="background:linear-gradient(135deg,#b3e5fc,#e1f5fe)" title="Облака" onclick="setProperty('{{ object.name }}.color', '#B3E5FC')"></button>
+      <button type="button" class="oh-dev-temp" style="background:linear-gradient(135deg,#90caf9,#64b5f6)" title="Тень" onclick="setProperty('{{ object.name }}.color', '#64B5F6')"></button>
+    </div>
+  {% endblock %}
+properties:
+  color:
+    type: str
+    history: 0
+    description: Color
+    params:
+      icon: fas fa-palette
+      color: "#E91E63"
+      group: state
+      sort_order: 2
+      default_value: "#ffffff"
+  brightness:
+    type: int
+    history: 0
+    description: Brightness
+    params:
+      icon: fas fa-sun
+      color: "#FFC107"
+      group: state
+      sort_order: 3
+      min: 0
+      max: 100
+      unit: "%"
+methods: {}

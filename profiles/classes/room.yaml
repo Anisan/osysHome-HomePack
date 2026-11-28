@@ -1,0 +1,225 @@
+name: Room
+title: Room
+parent: null
+version: 12
+device_profile: room
+description: Room
+params:
+  icon: fas fa-door-open
+  color: "#607D8B"
+  group: rooms
+  sort_order: 1
+template: |
+  <link rel="stylesheet" href="/HomePack/static/device-cards.css">
+  <div class="oh-room{% if object.image %} has-bg{% endif %}"
+       {% if object.image %}style="background-image: url('{{ object.image }}');"{% endif %}>
+    <div class="oh-room-overlay"></div>
+    <div class="oh-room-body">
+      <div class="oh-room-head">
+        <strong class="oh-room-title">{{ object.description or object.name }}</strong>
+        <span class="oh-room-motion">
+          {% if object.motion|int == 1 %}
+            <i class="fas fa-walking text-warning"></i>
+          {% else %}
+            <i class="fas fa-male"></i>
+          {% endif %}
+        </span>
+      </div>
+      <div class="oh-room-metrics">
+        <div class="oh-room-col">
+          {% if object.temp is not none %}
+          <div class="oh-room-metric">
+            <i class="fas fa-thermometer-half" style="color: #ff6b6b;"></i>
+            <span>{{ object.temp }}°C</span>
+          </div>
+          {% endif %}
+          {% if object.hum is not none %}
+          <div class="oh-room-metric">
+            <i class="fas fa-tint" style="color: #4fc3f7;"></i>
+            <span>{{ object.hum }}%</span>
+          </div>
+          {% endif %}
+        </div>
+        <div class="oh-room-col">
+          {% if object.power is not none %}
+          <div class="oh-room-metric">
+            <i class="fas fa-bolt" style="color: #ffd60a;"></i>
+            <span>{{ object.power }} Вт</span>
+          </div>
+          {% endif %}
+          {% if object.light is not none %}
+          <div class="oh-room-metric">
+            <i class="fas fa-sun" style="color: #fff59d;"></i>
+            <span>{{ object.light }} лк</span>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+      <div class="oh-room-actions">
+        <button type="button"
+                class="oh-room-btn"
+                title="Выключить все"
+                onclick="event.stopPropagation(); callMethod('{{ object.name }}.turnOffAll')">
+          <i class="fas fa-power-off"></i>
+        </button>
+        <button type="button"
+                class="oh-room-btn"
+                title="Включить все"
+                onclick="event.stopPropagation(); callMethod('{{ object.name }}.turnOn')">
+          <i class="fas fa-lightbulb"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+properties:
+  temp:
+    type: float
+    history: 7
+    description: Temperature
+    params:
+      icon: fas fa-thermometer-half
+      color: "#ff6b6b"
+      group: climate
+      sort_order: 10
+      unit: "°C"
+  hum:
+    type: float
+    history: 7
+    description: Humidity
+    params:
+      icon: fas fa-tint
+      color: "#4fc3f7"
+      group: climate
+      sort_order: 20
+      unit: "%"
+  motion:
+    type: int
+    history: 7
+    method: onChangeMotion
+    description: Motion
+    params:
+      icon: fas fa-walking
+      color: "#fbc02d"
+      group: state
+      sort_order: 30
+      min: 0
+      max: 1
+  light:
+    type: int
+    history: 0
+    description: Illuminance
+    params:
+      icon: fas fa-sun
+      color: "#fff59d"
+      group: climate
+      sort_order: 40
+      unit: lx
+  power:
+    type: float
+    history: 7
+    description: Power consumption
+    params:
+      icon: fas fa-bolt
+      color: "#ffd60a"
+      group: power
+      sort_order: 50
+      unit: W
+  image:
+    type: str
+    history: 0
+    description: Background image
+    params:
+      icon: fas fa-image
+      color: "#90caf9"
+      group: appearance
+      sort_order: 1
+      url: true
+      image: true
+      editor: true
+methods:
+  turnOff:
+    description: Turn off economy devices in room
+    call_parent: -1
+    params:
+      icon: fas fa-leaf
+      color: "#4CAF50"
+      group: control
+      sort_order: 1
+    code: |
+      src = source or "Room"
+      devices = getObjectsByClass("Controllers", True) or []
+      for device in devices:
+          try:
+              if getattr(device, "disabled", False):
+                  continue
+              if str(getattr(device, "location", None) or "").strip() != self.name:
+                  continue
+              if getattr(device, "enableEconomyMode", False):
+                  device.callMethod("turnOff", source=src)
+          except Exception as ex:
+              logger.warning("Room.turnOff: '%s': %s", getattr(device, "name", "?"), ex)
+  turnOffAll:
+    description: Turn off all room devices
+    call_parent: -1
+    params:
+      icon: fas fa-power-off
+      color: "#607D8B"
+      group: control
+      sort_order: 2
+    code: |
+      src = source or "Room"
+      devices = getObjectsByClass("Controllers", True) or []
+      for device in devices:
+          try:
+              if getattr(device, "disabled", False):
+                  continue
+              if str(getattr(device, "location", None) or "").strip() != self.name:
+                  continue
+              device.callMethod("turnOff", source=src)
+          except Exception as ex:
+              logger.warning("Room.turnOffAll: '%s': %s", getattr(device, "name", "?"), ex)
+  turnOn:
+    description: Turn on all room devices
+    call_parent: -1
+    params:
+      icon: fas fa-lightbulb
+      color: "#FFC107"
+      group: control
+      sort_order: 3
+    code: |
+      src = source or "Room"
+      devices = getObjectsByClass("Controllers", True) or []
+      for device in devices:
+          try:
+              if getattr(device, "disabled", False):
+                  continue
+              if str(getattr(device, "location", None) or "").strip() != self.name:
+                  continue
+              device.callMethod("turnOn", source=src)
+          except Exception as ex:
+              logger.warning("Room.turnOn: '%s': %s", getattr(device, "name", "?"), ex)
+  onChangeMotion:
+    description: Motion changed
+    call_parent: -1
+    params:
+      icon: fas fa-walking
+      color: "#fbc02d"
+      group: state
+      sort_order: 4
+      advanced: true
+    code: |
+      new_value = (params or {}).get("NEW_VALUE")
+      try:
+          eco = getObject("Economy")
+          eco_active = bool(getattr(eco, "active", False)) if eco is not None else False
+      except Exception:
+          eco_active = False
+      if eco_active and int(new_value or 0) == 0:
+          try:
+              timeoutoff = int(getProperty("Economy.timeoutOff") or 0)
+          except Exception:
+              timeoutoff = 0
+          if timeoutoff > 0:
+              self.callMethodTimeout("turnOff", 60 * timeoutoff, source="Economy")
+      else:
+          clearTimeout(self.name + "_turnOff_timeout")

@@ -1,0 +1,84 @@
+name: Power
+title: Power sensor
+parent: Sensors
+version: 6
+device_profile: power
+description: Power sensor
+params:
+  icon: fas fa-bolt
+  color: "#FF9800"
+  group: sensors
+  sort_order: 9
+template: |
+  {% extends "Sensors" %}
+  {% block object_icon %}<i class="fas fa-bolt text-warning"></i>{% endblock %}
+  {% block object_reading %}
+    <div class="oh-dev-reading">
+      <span class="v">{{ object.power if object.power is not none else '—' }}</span>
+      <span class="u">W</span>
+    </div>
+  {% endblock %}
+  {% block object_ext %}
+    {% if object.current is not none or object.voltage is not none %}
+    <div class="oh-dev-metrics is-compact">
+      {% if object.current is not none %}
+      <div class="oh-dev-metric">
+        <span class="v">{{ object.current }}</span><span class="u">A</span>
+      </div>
+      {% endif %}
+      {% if object.voltage is not none %}
+      <div class="oh-dev-metric">
+        <span class="v">{{ object.voltage }}</span><span class="u">V</span>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+  {% endblock %}
+properties:
+  power:
+    type: float
+    history: 7
+    method: onChangePower
+    description: Power
+    params:
+      icon: fas fa-fire
+      color: "#F44336"
+      group: state
+      sort_order: 1
+      unit: W
+  current:
+    type: float
+    history: 0
+    description: Current
+    params:
+      icon: fas fa-bolt
+      color: "#2196F3"
+      group: state
+      sort_order: 2
+      unit: A
+  voltage:
+    type: float
+    history: 0
+    description: Voltage
+    params:
+      icon: fas fa-plug
+      color: "#4CAF50"
+      group: state
+      sort_order: 3
+      unit: V
+methods:
+  onChangePower:
+    description: Power changed
+    call_parent: -1
+    params:
+      icon: fas fa-fire
+      color: "#F44336"
+      group: state
+      sort_order: 1
+      advanced: true
+    code: |
+      self.keepAlive()
+      room_name = str(getattr(self, "location", None) or "").strip()
+      if not room_name:
+          return
+      setProperty(room_name + ".power", (params or {}).get("NEW_VALUE"), source=self.name)
