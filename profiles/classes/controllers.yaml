@@ -1,7 +1,7 @@
 name: Controllers
 title: Controllers
 parent: Devices
-version: 5
+version: 8
 device_profile: controllers
 description: Controllers
 params:
@@ -72,6 +72,50 @@ properties:
       color: "#4CAF50"
       group: modes
       sort_order: 52
+      default_value: "false"
+      editor: true
+  turnOffOnAway:
+    type: bool
+    history: 0
+    description: Turn off when Away mode turns on
+    params:
+      icon: fas fa-home
+      color: "#795548"
+      group: modes
+      sort_order: 53
+      default_value: "false"
+      editor: true
+  enablePresenceSim:
+    type: bool
+    history: 0
+    description: Participate in presence simulation
+    params:
+      icon: fas fa-user-secret
+      color: "#607D8B"
+      group: modes
+      sort_order: 54
+      default_value: "false"
+      editor: true
+  turnOnOnDarkTime:
+    type: bool
+    history: 0
+    description: Turn on when DarkTime turns on
+    params:
+      icon: fas fa-cloud-moon
+      color: "#1A237E"
+      group: modes
+      sort_order: 55
+      default_value: "false"
+      editor: true
+  turnOffOnDarkTimeOff:
+    type: bool
+    history: 0
+    description: Turn off when DarkTime turns off
+    params:
+      icon: fas fa-sun
+      color: "#FFC107"
+      group: modes
+      sort_order: 56
       default_value: "false"
       editor: true
 methods:

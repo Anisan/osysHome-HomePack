@@ -1,7 +1,7 @@
 name: Button
 title: Button
 parent: Sensors
-version: 4
+version: 7
 device_profile: button
 description: Button
 params:
@@ -14,19 +14,224 @@ template: |
   {% block card_class %}{% if object.status|int == 1 %} is-on{% endif %}{% endblock %}
   {% block object_icon %}<i class="fas fa-hand-pointer" style="color:#9C27B0"></i>{% endblock %}
   {% block object_reading %}
-    <div class="oh-dev-reading is-text {% if object.status|int == 1 %}is-active{% endif %}">
-      <span class="v">{% if object.status|int == 1 %}Нажата{% else %}Ожидание{% endif %}</span>
+    <div class="oh-dev-reading is-text {% if object.status|int == 1 or object.action %}is-active{% endif %}">
+      <span class="v">
+        {% if object.action %}{{ object.action }}
+        {% elif object.click|int == 2 %}Двойное
+        {% elif object.click|int == 3 %}Долгое
+        {% elif object.status|int == 1 %}Нажата
+        {% else %}Ожидание{% endif %}
+      </span>
     </div>
   {% endblock %}
 properties:
+  action:
+    type: str
+    history: 7
+    method: onAction
+    description: Last action event
+    params:
+      icon: fas fa-bolt
+      color: "#9C27B0"
+      group: state
+      sort_order: 1
   status:
     type: int
     history: 7
-    method: updatedData
+    method: onChangeStatus
     description: Status
     params:
       icon: fas fa-hand-pointer
       color: "#9C27B0"
       group: state
+      sort_order: 2
+  click:
+    type: int
+    history: 7
+    method: onClick
+    description: Click type
+    params:
+      icon: fas fa-mouse-pointer
+      color: "#9C27B0"
+      group: state
+      sort_order: 3
+      min: 0
+      max: 3
+  actionSingle:
+    type: str
+    history: 0
+    description: Single click action
+    params:
+      icon: fas fa-play
+      color: "#9C27B0"
+      group: settings
+      sort_order: 20
+      editor: true
+      options_source: method
+  actionDouble:
+    type: str
+    history: 0
+    description: Double click action
+    params:
+      icon: fas fa-play
+      color: "#7B1FA2"
+      group: settings
+      sort_order: 21
+      editor: true
+      options_source: method
+  actionLong:
+    type: str
+    history: 0
+    description: Long click action
+    params:
+      icon: fas fa-play
+      color: "#4A148C"
+      group: settings
+      sort_order: 22
+      editor: true
+      options_source: method
+  reactions:
+    type: dict
+    history: 0
+    description: Event reactions
+    params:
+      icon: fas fa-project-diagram
+      color: "#9C27B0"
+      group: settings
+      sort_order: 30
+      editor: true
+      options_source: reactions
+methods:
+  onAction:
+    description: Button action event received
+    call_parent: -1
+    params:
+      icon: fas fa-bolt
+      color: "#9C27B0"
+      group: state
       sort_order: 1
-methods: {}
+      advanced: true
+    code: |
+      self.keepAlive()
+      event = str((params or {}).get("NEW_VALUE") or "").strip()
+      if not event:
+          return
+      self.callMethod("dispatchAction", {"EVENT": event}, source=source or self.name)
+  onChangeStatus:
+    description: Button status changed
+    call_parent: -1
+    params:
+      icon: fas fa-hand-pointer
+      color: "#9C27B0"
+      group: state
+      sort_order: 2
+      advanced: true
+    code: |
+      self.keepAlive()
+      try:
+          new_val = int((params or {}).get("NEW_VALUE") or 0)
+      except Exception:
+          new_val = 0
+      if new_val != 1:
+          return
+      # Если click/action приходят отдельно — не дублируем одиночное нажатие
+      try:
+          click = int(getattr(self, "click", 0) or 0)
+      except Exception:
+          click = 0
+      if click in (1, 2, 3):
+          return
+      action = str(getattr(self, "action", None) or "").strip()
+      if action:
+          return
+      self.callMethod("dispatchAction", {"EVENT": "single"}, source=source or self.name)
+  onClick:
+    description: Button click type changed
+    call_parent: -1
+    params:
+      icon: fas fa-mouse-pointer
+      color: "#9C27B0"
+      group: state
+      sort_order: 3
+      advanced: true
+    code: |
+      self.keepAlive()
+      try:
+          click = int((params or {}).get("NEW_VALUE") or 0)
+      except Exception:
+          click = 0
+      if click == 1:
+          event = "single"
+      elif click == 2:
+          event = "double"
+      elif click == 3:
+          event = "hold"
+      else:
+          return
+      self.callMethod("dispatchAction", {"EVENT": event}, source=source or self.name)
+  dispatchAction:
+    description: Resolve event and call linked method
+    call_parent: -1
+    params:
+      icon: fas fa-share
+      color: "#9C27B0"
+      group: system
+      sort_order: 90
+      advanced: true
+      hidden: true
+    code: |
+      raw = str((params or {}).get("EVENT") or "").strip()
+      if not raw:
+          return
+      event = raw.lower().replace("-", "_").replace(" ", "_")
+      aliases = {
+          "click": "single",
+          "press": "single",
+          "push": "single",
+          "1": "single",
+          "double_click": "double",
+          "double_press": "double",
+          "2": "double",
+          "triple_click": "triple",
+          "triple_press": "triple",
+          "3": "triple",
+          "quad": "quadruple",
+          "quadruple_click": "quadruple",
+          "4": "quadruple",
+          "long": "hold",
+          "long_press": "hold",
+          "longpress": "hold",
+          "long_click": "hold",
+          "held": "hold",
+          "released": "release",
+      }
+      event = aliases.get(event, event)
+
+      target = None
+      reactions = getattr(self, "reactions", None)
+      if isinstance(reactions, dict):
+          target = reactions.get(event) or reactions.get(raw)
+
+      if not target:
+          shortcuts = {
+              "single": "actionSingle",
+              "double": "actionDouble",
+              "hold": "actionLong",
+          }
+          prop_name = shortcuts.get(event)
+          if prop_name:
+              target = getattr(self, prop_name, None)
+
+      # Объектное свойство action_<event> — для разовых кастомных реакций
+      if not target:
+          safe = "".join(ch if (ch.isalnum() or ch == "_") else "_" for ch in event)
+          if safe:
+              target = getattr(self, "action_" + safe, None)
+
+      action = str(target or "").strip()
+      if not action:
+          return
+      try:
+          callMethod(action, source=self.name)
+      except Exception as ex:
+          logger.warning("Button: событие '%s' → '%s': %s", event, action, ex)

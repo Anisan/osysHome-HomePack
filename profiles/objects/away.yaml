@@ -1,0 +1,53 @@
+name: Away
+class: Mode
+version: 2
+description: Away
+params:
+  icon: fas fa-walking
+  color: "#795548"
+  group: modes
+  sort_order: 3
+template: |
+  <link rel="stylesheet" href="/HomePack/static/device-cards.css">
+  <div class="oh-mode {% if object.active %}is-on{% endif %}">
+    <div class="oh-mode-icon">
+      <i class="fas fa-walking {% if object.active %}text-warning{% else %}text-muted{% endif %}"></i>
+    </div>
+    <div class="oh-mode-meta">
+      <div class="oh-mode-title">{{ object.description or object.name }}</div>
+      <div class="oh-mode-sub">{% if object.active %}Активен{% else %}Выкл{% endif %}</div>
+    </div>
+    <button type="button"
+            class="oh-mode-power {% if object.active %}is-on{% endif %}"
+            title="Переключить"
+            onclick="event.stopPropagation(); setProperty('{{ object.name }}.active', {{ 'false' if object.active else 'true' }})">
+      <i class="fas fa-power-off"></i>
+    </button>
+  </div>
+properties: {}
+methods:
+  changedActive:
+    description: Away mode reaction for controllers
+    call_parent: -1
+    params:
+      icon: fas fa-walking
+      color: "#795548"
+      group: state
+      sort_order: 1
+      advanced: true
+    code: |
+      new_val = (params or {}).get("NEW_VALUE")
+      is_active = bool(new_val)
+      if not is_active:
+          return
+      controllers = getObjectsByClass("Controllers", True) or []
+      for ctrl in controllers:
+          try:
+              if getattr(ctrl, "disabled", False):
+                  continue
+              if getattr(ctrl, "turnOffOnAway", False):
+                  ctrl.callMethod("turnOff", source="Away")
+              if getattr(ctrl, "lockOnAway", False):
+                  ctrl.callMethod("lock", source="Away")
+          except Exception as ex:
+              logger.warning("Away: контроллер '%s': %s", getattr(ctrl, "name", "?"), ex)

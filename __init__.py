@@ -15,7 +15,7 @@ class HomePack(BasePlugin):
         self.description = "Home blueprint: device profiles, rooms and modes"
         self.category = "Devices"
         self.author = "Eraser"
-        self.version = "0.28"
+        self.version = "0.41"
         self.actions = []
         register_plugin_translations(app)
 
@@ -26,6 +26,19 @@ class HomePack(BasePlugin):
         with self._app.app_context():
             register_plugin_translations(self._app)
             ensure_profiles(logger=self.logger)
+            self._start_dark_time()
+
+    def _start_dark_time(self):
+        """Запускает авто-режим DarkTime после загрузки профилей."""
+        try:
+            from app.core.lib.object import getObject
+
+            obj = getObject("DarkTime")
+            if obj is None:
+                return
+            obj.callMethod("start", source="HomePack")
+        except Exception as ex:
+            self.logger.warning("DarkTime: автозапуск не удался: %s", ex)
 
     def admin(self, request):
         """Отображает список HomePack или страницу редактора объекта."""

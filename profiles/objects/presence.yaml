@@ -1,0 +1,222 @@
+name: Presence
+class: Mode
+version: 2
+description: Presence simulation
+params:
+  icon: fas fa-user-secret
+  color: "#607D8B"
+  group: modes
+  sort_order: 5
+template: |
+  <link rel="stylesheet" href="/HomePack/static/device-cards.css">
+  <div class="oh-mode {% if object.active %}is-on{% endif %}">
+    <div class="oh-mode-icon">
+      <i class="fas fa-user-secret {% if object.active %}text-secondary{% else %}text-muted{% endif %}"></i>
+    </div>
+    <div class="oh-mode-meta">
+      <div class="oh-mode-title">{{ object.description or object.name }}</div>
+      <div class="oh-mode-sub">{% if object.active %}Активен{% else %}Выкл{% endif %}</div>
+    </div>
+    <button type="button"
+            class="oh-mode-power {% if object.active %}is-on{% endif %}"
+            title="Переключить"
+            onclick="event.stopPropagation(); setProperty('{{ object.name }}.active', {{ 'false' if object.active else 'true' }})">
+      <i class="fas fa-power-off"></i>
+    </button>
+  </div>
+properties:
+  eveningOnly:
+    type: bool
+    history: 0
+    description: Evening hours only
+    params:
+      icon: fas fa-moon
+      color: "#607D8B"
+      group: settings
+      sort_order: 10
+      default_value: "true"
+      editor: true
+  eveningStart:
+    type: int
+    history: 0
+    description: Evening start hour
+    params:
+      icon: fas fa-clock
+      color: "#607D8B"
+      group: settings
+      sort_order: 11
+      default_value: "18"
+      min: 0
+      max: 23
+      unit: h
+      editor: true
+  eveningEnd:
+    type: int
+    history: 0
+    description: Evening end hour
+    params:
+      icon: fas fa-clock
+      color: "#607D8B"
+      group: settings
+      sort_order: 12
+      default_value: "23"
+      min: 0
+      max: 23
+      unit: h
+      editor: true
+  intervalMin:
+    type: int
+    history: 0
+    description: Min interval (minutes)
+    params:
+      icon: fas fa-hourglass-start
+      color: "#607D8B"
+      group: settings
+      sort_order: 13
+      default_value: "15"
+      min: 1
+      max: 180
+      unit: min
+      editor: true
+  intervalMax:
+    type: int
+    history: 0
+    description: Max interval (minutes)
+    params:
+      icon: fas fa-hourglass-end
+      color: "#607D8B"
+      group: settings
+      sort_order: 14
+      default_value: "45"
+      min: 1
+      max: 180
+      unit: min
+      editor: true
+  lightsOnCount:
+    type: int
+    history: 0
+    description: Lights on at once
+    params:
+      icon: fas fa-lightbulb
+      color: "#FFC107"
+      group: settings
+      sort_order: 15
+      default_value: "1"
+      min: 1
+      max: 20
+      editor: true
+methods:
+  changedActive:
+    description: Presence simulation mode changed
+    call_parent: -1
+    params:
+      icon: fas fa-user-secret
+      color: "#607D8B"
+      group: state
+      sort_order: 1
+      advanced: true
+    code: |
+      new_val = (params or {}).get("NEW_VALUE")
+      is_active = bool(new_val)
+      try:
+          clearTimeout(self.name + "_tick_timeout")
+      except Exception:
+          pass
+      if not is_active:
+          controllers = getObjectsByClass("Controllers", True) or []
+          for ctrl in controllers:
+              try:
+                  if getattr(ctrl, "disabled", False):
+                      continue
+                  if getattr(ctrl, "enablePresenceSim", False):
+                      ctrl.callMethod("turnOff", source="Presence")
+              except Exception as ex:
+                  logger.warning("Presence: выключение '%s': %s", getattr(ctrl, "name", "?"), ex)
+          return
+      self.callMethod("tick", source="Presence")
+  tick:
+    description: Presence simulation tick
+    call_parent: -1
+    params:
+      icon: fas fa-sync
+      color: "#607D8B"
+      group: state
+      sort_order: 2
+      advanced: true
+    code: |
+      if not getattr(self, "active", False):
+          return
+      rnd = __import__("random")
+      try:
+          imin = int(getattr(self, "intervalMin", 15) or 15)
+      except Exception:
+          imin = 15
+      try:
+          imax = int(getattr(self, "intervalMax", 45) or 45)
+      except Exception:
+          imax = 45
+      if imin < 1:
+          imin = 1
+      if imax < imin:
+          imax = imin
+      delay_sec = 60 * rnd.randint(imin, imax)
+
+      in_window = True
+      if getattr(self, "eveningOnly", True):
+          try:
+              start_h = int(getattr(self, "eveningStart", 18) or 18)
+          except Exception:
+              start_h = 18
+          try:
+              end_h = int(getattr(self, "eveningEnd", 23) or 23)
+          except Exception:
+              end_h = 23
+          local_now = convert_utc_to_local(get_now_to_utc())
+          hour = local_now.hour
+          if start_h <= end_h:
+              in_window = start_h <= hour <= end_h
+          else:
+              # Через полночь, например 20–6
+              in_window = hour >= start_h or hour <= end_h
+
+      controllers = getObjectsByClass("Controllers", True) or []
+      pool = []
+      for ctrl in controllers:
+          try:
+              if getattr(ctrl, "disabled", False):
+                  continue
+              if getattr(ctrl, "enablePresenceSim", False):
+                  pool.append(ctrl)
+          except Exception:
+              continue
+
+      if not in_window:
+          for ctrl in pool:
+              try:
+                  ctrl.callMethod("turnOff", source="Presence")
+              except Exception as ex:
+                  logger.warning("Presence: выключение '%s': %s", getattr(ctrl, "name", "?"), ex)
+      elif pool:
+          try:
+              on_count = int(getattr(self, "lightsOnCount", 1) or 1)
+          except Exception:
+              on_count = 1
+          if on_count < 1:
+              on_count = 1
+          if on_count > len(pool):
+              on_count = len(pool)
+          on_set = set(rnd.sample(pool, on_count))
+          for ctrl in pool:
+              try:
+                  if ctrl in on_set:
+                      ctrl.callMethod("turnOn", source="Presence")
+                  else:
+                      ctrl.callMethod("turnOff", source="Presence")
+              except Exception as ex:
+                  logger.warning("Presence: '%s': %s", getattr(ctrl, "name", "?"), ex)
+
+      try:
+          clearTimeout(self.name + "_tick_timeout")
+          self.callMethodTimeout("tick", delay_sec, source="Presence")
+      except Exception as ex:
+          logger.warning("Presence: планирование tick: %s", ex)

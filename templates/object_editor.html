@@ -9,13 +9,50 @@
 
 {% macro render_editor_field(field) %}
 {% if field.options_source %}
-  {% set link_obj = namespace(name='prop_' ~ field.name, data=(field.value if field.value is not none else '')) %}
   {% set object_label %}
   <span class="d-inline-flex align-items-center gap-2">
     <i class="{{ field.icon }}" style="color: {{ field.color }}"></i>
     <span>{{ field.label }}</span>
   </span>
   {% endset %}
+  {% if field.options_source == 'method' %}
+  {% set link_obj = namespace(name='prop_' ~ field.name ~ '_object', data=field.linked_object or '') %}
+  {% set link_method = namespace(name='prop_' ~ field.name ~ '_method', data=field.linked_method or '') %}
+  <div class="mb-3">
+  {{ render_linked_select(
+       link_obj,
+       none,
+       link_method,
+       horizontal=True,
+       label_object=object_label
+  ) }}
+  </div>
+  {% elif field.options_source == 'reactions' %}
+  <div class="mb-3"
+       data-reactions-editor
+       data-field-name="prop_{{ field.name }}"
+       data-presets='{{ field.event_presets|tojson }}'
+       data-rows='{{ field.reactions_rows|tojson }}'>
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+      <label class="form-label mb-0 d-flex align-items-center gap-2">
+        <i class="{{ field.icon }}" style="color: {{ field.color }}"></i>
+        <span>{{ field.label }}</span>
+      </label>
+      <button type="button" class="btn btn-sm btn-outline-primary" data-reactions-add>
+        <i class="fas fa-plus me-1"></i>{{ ts('Add reaction') }}
+      </button>
+    </div>
+    <div class="form-text mb-2">{{ ts('Map device events to Object.method') }}</div>
+    <datalist id="presets_{{ field.name }}">
+      {% for preset in field.event_presets %}
+      <option value="{{ preset }}"></option>
+      {% endfor %}
+    </datalist>
+    <div class="d-flex flex-column gap-2" data-reactions-rows></div>
+    <input type="hidden" name="prop_{{ field.name }}" value="" data-reactions-json>
+  </div>
+  {% else %}
+  {% set link_obj = namespace(name='prop_' ~ field.name, data=(field.value if field.value is not none else '')) %}
   {% set oclass = field.options_class or ('Room' if field.options_source == 'rooms' else '') %}
   {{ render_linked_select(
        link_obj,
@@ -24,6 +61,7 @@
        label_object=object_label,
        object_class=oclass if oclass else none
   ) }}
+  {% endif %}
 {% else %}
 <div class="mb-3">
   <label class="form-label d-flex align-items-center gap-2" for="prop_{{ field.name }}">
@@ -219,6 +257,8 @@
   </div>
 </div>
 
+<link rel="stylesheet" href="{{ config.ASSETS_ROOT }}/plugins/select2/select2.min.css" />
+<link rel="stylesheet" href="{{ config.ASSETS_ROOT }}/plugins/select2/select2-bootstrap-5-theme.min.css" />
 <style>
 .devices-image-preview {
   width: 100%;
@@ -229,6 +269,12 @@
   background-color: var(--bs-tertiary-bg);
   background-size: cover;
   background-position: center;
+}
+.devices-reactions-row {
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  background: var(--bs-body-bg);
 }
 </style>
 
@@ -290,6 +336,180 @@
       });
     }
   });
+
+  // Редактор карты событий → Object.method
+  function initReactionsEditors() {
+    if (typeof $ === 'undefined' || !$.fn || !$.fn.select2) {
+      return;
+    }
+
+    var detailsPromise = null;
+    function loadDetails() {
+      if (!detailsPromise) {
+        detailsPromise = $.ajax({
+          url: '/api/object/list/details?advanced=1',
+          method: 'GET'
+        }).then(function (data) {
+          return (data && data.result) || {};
+        }).catch(function () {
+          return {};
+        });
+      }
+      return detailsPromise;
+    }
+
+    document.querySelectorAll('[data-reactions-editor]').forEach(function (root) {
+      var rowsHost = root.querySelector('[data-reactions-rows]');
+      var hidden = root.querySelector('[data-reactions-json]');
+      var addBtn = root.querySelector('[data-reactions-add]');
+      var fieldName = root.getAttribute('data-field-name') || 'prop_reactions';
+      var presets = [];
+      var initialRows = [];
+      try { presets = JSON.parse(root.getAttribute('data-presets') || '[]'); } catch (e) { presets = []; }
+      try { initialRows = JSON.parse(root.getAttribute('data-rows') || '[]'); } catch (e) { initialRows = []; }
+      var rowSeq = 0;
+      var detailsMap = {};
+
+      function syncJson() {
+        if (!hidden) return;
+        var map = {};
+        root.querySelectorAll('[data-reaction-row]').forEach(function (row) {
+          var eventInput = row.querySelector('[data-reaction-event]');
+          var objectSelect = row.querySelector('[data-reaction-object]');
+          var methodSelect = row.querySelector('[data-reaction-method]');
+          var event = ((eventInput && eventInput.value) || '').trim();
+          var objectName = ((objectSelect && $(objectSelect).val()) || '').trim();
+          var methodName = ((methodSelect && $(methodSelect).val()) || '').trim();
+          if (event && objectName && methodName) {
+            map[event] = objectName + '.' + methodName;
+          }
+        });
+        hidden.value = JSON.stringify(map);
+      }
+
+      function fillObjects($select, selected) {
+        $select.empty();
+        $select.append(new Option('', ''));
+        Object.keys(detailsMap).forEach(function (key) {
+          var desc = (detailsMap[key] && detailsMap[key].description) || '';
+          $select.append(new Option(key + ' - ' + desc, key));
+        });
+        if (selected && $select.find('option').filter(function () { return this.value === selected; }).length === 0) {
+          $select.append(new Option(selected, selected));
+        }
+        $select.val(selected || '').trigger('change.select2');
+      }
+
+      function fillMethods($select, objectName, selected) {
+        $select.empty();
+        $select.append(new Option('', ''));
+        var methods = (detailsMap[objectName] && detailsMap[objectName].methods) || {};
+        Object.keys(methods).forEach(function (key) {
+          $select.append(new Option(key + ' - ' + methods[key], key));
+        });
+        if (selected && $select.find('option').filter(function () { return this.value === selected; }).length === 0) {
+          $select.append(new Option(selected, selected));
+        }
+        $select.val(selected || '').trigger('change.select2');
+      }
+
+      function addRow(data) {
+        data = data || {};
+        rowSeq += 1;
+        var id = fieldName + '_row_' + rowSeq;
+        var listId = 'presets_' + fieldName.replace(/^prop_/, '');
+        var row = document.createElement('div');
+        row.className = 'devices-reactions-row';
+        row.setAttribute('data-reaction-row', '1');
+        row.innerHTML =
+          '<div class="row g-2 align-items-end">' +
+            '<div class="col-md-3">' +
+              '<label class="form-label mb-1" for="' + id + '_event">{{ ts("Event") }}</label>' +
+              '<input type="text" class="form-control" id="' + id + '_event" data-reaction-event list="' + listId + '" placeholder="single / button_1_hold / shake" autocomplete="off">' +
+            '</div>' +
+            '<div class="col-md-4">' +
+              '<label class="form-label mb-1" for="' + id + '_object">{{ _("Linked object") }}</label>' +
+              '<select class="form-select" id="' + id + '_object" data-reaction-object data-placeholder="{{ _("Select object") }}"></select>' +
+            '</div>' +
+            '<div class="col-md-4">' +
+              '<label class="form-label mb-1" for="' + id + '_method">{{ _("Linked method") }}</label>' +
+              '<select class="form-select" id="' + id + '_method" data-reaction-method data-placeholder="{{ _("Select method") }}"></select>' +
+            '</div>' +
+            '<div class="col-md-1 d-grid">' +
+              '<button type="button" class="btn btn-outline-danger" data-reaction-remove title="{{ _("Clear") }}"><i class="fas fa-trash"></i></button>' +
+            '</div>' +
+          '</div>';
+        rowsHost.appendChild(row);
+
+        var $object = $(row.querySelector('[data-reaction-object]'));
+        var $method = $(row.querySelector('[data-reaction-method]'));
+        var eventInput = row.querySelector('[data-reaction-event]');
+        if (eventInput) eventInput.value = data.event || '';
+
+        $object.select2({ theme: 'bootstrap-5', width: '100%', allowClear: false, placeholder: $object.data('placeholder') });
+        $method.select2({ theme: 'bootstrap-5', width: '100%', allowClear: false, placeholder: $method.data('placeholder') });
+
+        fillObjects($object, data.object || '');
+        fillMethods($method, data.object || '', data.method || '');
+
+        $object.on('change', function () {
+          fillMethods($method, $object.val() || '', '');
+          syncJson();
+        });
+        $method.on('change', syncJson);
+        if (eventInput) eventInput.addEventListener('input', syncJson);
+        row.querySelector('[data-reaction-remove]').addEventListener('click', function () {
+          $object.select2('destroy');
+          $method.select2('destroy');
+          row.remove();
+          syncJson();
+        });
+        syncJson();
+      }
+
+      if (addBtn) {
+        addBtn.addEventListener('click', function () {
+          addRow({});
+        });
+      }
+
+      loadDetails().then(function (map) {
+        detailsMap = map || {};
+        if (initialRows && initialRows.length) {
+          initialRows.forEach(function (item) { addRow(item); });
+        }
+        syncJson();
+      });
+
+      var form = root.closest('form');
+      if (form && !form.dataset.devicesReactionsBound) {
+        form.dataset.devicesReactionsBound = '1';
+        form.addEventListener('submit', function () {
+          document.querySelectorAll('[data-reactions-editor]').forEach(function (editor) {
+            var input = editor.querySelector('[data-reactions-json]');
+            if (!input) return;
+            // Пересобираем JSON перед отправкой
+            var map = {};
+            editor.querySelectorAll('[data-reaction-row]').forEach(function (row) {
+              var event = ((row.querySelector('[data-reaction-event]') || {}).value || '').trim();
+              var objectName = (($(row.querySelector('[data-reaction-object]')).val()) || '').trim();
+              var methodName = (($(row.querySelector('[data-reaction-method]')).val()) || '').trim();
+              if (event && objectName && methodName) {
+                map[event] = objectName + '.' + methodName;
+              }
+            });
+            input.value = JSON.stringify(map);
+          });
+        });
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initReactionsEditors);
+  } else {
+    initReactionsEditors();
+  }
 })();
 </script>
 {% endblock %}

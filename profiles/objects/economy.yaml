@@ -1,6 +1,6 @@
 name: Economy
 class: Mode
-version: 6
+version: 7
 description: Economy mode
 params:
   icon: fas fa-leaf
@@ -42,7 +42,7 @@ properties:
 methods:
   changedActive:
     description: Economy mode reaction for rooms
-    call_parent: 0
+    call_parent: -1
     params:
       icon: fas fa-leaf
       color: "#4CAF50"

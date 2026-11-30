@@ -1,0 +1,118 @@
+name: Alarm
+class: Mode
+version: 3
+description: Alarm
+params:
+  icon: fas fa-shield-alt
+  color: "#F44336"
+  group: modes
+  sort_order: 4
+template: |
+  <link rel="stylesheet" href="/HomePack/static/device-cards.css">
+  <div class="oh-mode {% if object.active %}is-on{% endif %}">
+    <div class="oh-mode-icon">
+      <i class="fas fa-shield-alt {% if object.active %}{% if object.triggered %}text-danger{% else %}text-success{% endif %}{% else %}text-muted{% endif %}"></i>
+    </div>
+    <div class="oh-mode-meta">
+      <div class="oh-mode-title">{{ object.description or object.name }}</div>
+      <div class="oh-mode-sub">
+        {% if not object.active %}Выкл
+        {% elif object.triggered %}Тревога
+        {% else %}На охране{% endif %}
+      </div>
+    </div>
+    <button type="button"
+            class="oh-mode-power {% if object.active %}is-on{% endif %}"
+            title="Переключить"
+            onclick="event.stopPropagation(); setProperty('{{ object.name }}.active', {{ 'false' if object.active else 'true' }})">
+      <i class="fas fa-power-off"></i>
+    </button>
+  </div>
+properties:
+  triggered:
+    type: bool
+    history: 7
+    description: Alarm triggered
+    params:
+      icon: fas fa-exclamation-triangle
+      color: "#F44336"
+      group: state
+      sort_order: 2
+      default_value: "false"
+methods:
+  _setSirens:
+    description: Turn sirens on or off
+    call_parent: -1
+    params:
+      icon: fas fa-bullhorn
+      color: "#F44336"
+      group: control
+      sort_order: 10
+      advanced: true
+    code: |
+      p = params or {}
+      turn_on = bool(p.get("ON") or p.get("on"))
+      sirens = getObjectsByClass("Siren", True) or []
+      for siren in sirens:
+          try:
+              if getattr(siren, "disabled", False):
+                  continue
+              if turn_on and not getattr(siren, "soundOnAlarm", True):
+                  continue
+              siren.callMethod("turnOn" if turn_on else "turnOff", source="Alarm")
+          except Exception as ex:
+              logger.warning("Alarm: сирена '%s': %s", getattr(siren, "name", "?"), ex)
+  changedActive:
+    description: Alarm mode state changed
+    call_parent: -1
+    params:
+      icon: fas fa-shield-alt
+      color: "#F44336"
+      group: state
+      sort_order: 1
+      advanced: true
+    code: |
+      new_val = (params or {}).get("NEW_VALUE")
+      if not bool(new_val):
+          self.setProperty("triggered", False, source="Alarm")
+          self.callMethod("_setSirens", {"ON": False}, source="Alarm")
+  trigger:
+    description: Trigger alarm
+    call_parent: -1
+    params:
+      icon: fas fa-exclamation-triangle
+      color: "#F44336"
+      group: control
+      sort_order: 2
+      advanced: true
+    code: |
+      if not getattr(self, "active", False):
+          return
+      p = params or {}
+      detail = str(p.get("DETAIL") or p.get("detail") or "").strip()
+      silent = bool(p.get("SILENT") or p.get("silent"))
+      already = bool(getattr(self, "triggered", False))
+      self.setProperty("triggered", True, source=source or self.name)
+      self.callMethod("_setSirens", {"ON": True}, source="Alarm")
+      if already or silent:
+          return
+      from app import safe_translate as _
+      alarm = _("Alarm")
+      if detail:
+          msg = _("Attention! Alarm: {detail}").replace("{detail}", detail)
+          addNotify(alarm, detail, CategoryNotify.Fatal, self.name)
+      else:
+          msg = _("Attention! Alarm triggered")
+          addNotify(alarm, msg, CategoryNotify.Fatal, self.name)
+      say(msg, 3)
+  clear:
+    description: Clear alarm trigger
+    call_parent: -1
+    params:
+      icon: fas fa-check
+      color: "#4CAF50"
+      group: control
+      sort_order: 3
+    code: |
+      self.setProperty("triggered", False, source=source or self.name)
+      self.callMethod("_setSirens", {"ON": False}, source="Alarm")

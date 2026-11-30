@@ -1,0 +1,48 @@
+name: Lock
+title: Lock
+parent: Controllers
+version: 1
+device_profile: lock
+description: Door lock
+params:
+  icon: fas fa-lock
+  color: "#607D8B"
+  group: controllers
+  sort_order: 9
+template: |
+  {% extends "Controllers" %}
+  {% block object_icon %}<i class="fas {% if object.status == 1 %}fa-lock text-success{% else %}fa-lock-open text-warning{% endif %}"></i>{% endblock %}
+  {% block object_status %}{% if object.status == 1 %}Закрыт{% else %}Открыт{% endif %}{% endblock %}
+properties:
+  lockOnAway:
+    type: bool
+    history: 0
+    description: Lock when Away mode turns on
+    params:
+      icon: fas fa-walking
+      color: "#795548"
+      group: modes
+      sort_order: 54
+      default_value: "true"
+      editor: true
+methods:
+  lock:
+    description: Lock door
+    call_parent: -1
+    params:
+      icon: fas fa-lock
+      color: "#4CAF50"
+      group: control
+      sort_order: 10
+    code: |
+      self.callMethod("turnOn", source=source)
+  unlock:
+    description: Unlock door
+    call_parent: -1
+    params:
+      icon: fas fa-lock-open
+      color: "#FF9800"
+      group: control
+      sort_order: 11
+    code: |
+      self.callMethod("turnOff", source=source)

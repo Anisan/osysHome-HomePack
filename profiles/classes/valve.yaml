@@ -1,0 +1,62 @@
+name: Valve
+title: Valve
+parent: Controllers
+version: 5
+device_profile: valve
+description: Valve
+params:
+  icon: fas fa-faucet
+  color: "#03A9F4"
+  group: controllers
+  sort_order: 7
+template: |
+  {% extends "Controllers" %}
+  {% block object_icon %}
+    {% set is_gas = (object.valveType or 'water') == 'gas' %}
+    {% if is_gas %}
+      <i class="fas fa-fire {% if object.status == 1 %}text-warning{% else %}text-muted{% endif %}"></i>
+    {% else %}
+      <i class="fas fa-faucet {% if object.status == 1 %}text-info{% else %}text-muted{% endif %}"></i>
+    {% endif %}
+  {% endblock %}
+  {% block object_status %}
+    {% set is_gas = (object.valveType or 'water') == 'gas' %}
+    {% if object.status == 1 %}Открыт{% else %}Закрыт{% endif %}
+    · {% if is_gas %}Газ{% else %}Вода{% endif %}
+  {% endblock %}
+properties:
+  valveType:
+    type: enum
+    history: 0
+    description: Valve type
+    params:
+      icon: fas fa-tag
+      color: "#03A9F4"
+      group: settings
+      sort_order: 20
+      default_value: water
+      editor: true
+      enum_values:
+        water: Water
+        gas: Gas
+methods:
+  open:
+    description: Open valve
+    call_parent: -1
+    params:
+      icon: fas fa-tint
+      color: "#03A9F4"
+      group: control
+      sort_order: 10
+    code: |
+      self.callMethod("turnOn", source=source)
+  close:
+    description: Close valve
+    call_parent: -1
+    params:
+      icon: fas fa-tint-slash
+      color: "#607D8B"
+      group: control
+      sort_order: 11
+    code: |
+      self.callMethod("turnOff", source=source)

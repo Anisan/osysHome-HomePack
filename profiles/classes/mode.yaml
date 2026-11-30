@@ -1,7 +1,7 @@
 name: Mode
 title: Mode
 parent: null
-version: 7
+version: 9
 device_profile: mode
 description: House mode
 params:
@@ -38,6 +38,17 @@ properties:
       group: state
       sort_order: 1
       default_value: "false"
+  notifyOnChange:
+    type: bool
+    history: 0
+    description: Notify on mode change
+    params:
+      icon: fas fa-bell
+      color: "#3F51B5"
+      group: settings
+      sort_order: 20
+      default_value: "true"
+      editor: true
 methods:
   changedActive:
     description: Active state changed
@@ -49,4 +60,15 @@ methods:
       sort_order: 1
       advanced: true
     code: |
-      pass
+      if not getattr(self, "notifyOnChange", True):
+          return
+      new_val = (params or {}).get("NEW_VALUE")
+      is_active = bool(new_val)
+      from app import safe_translate as _
+      title = self.description or self.name
+      detail = str(title)
+      if is_active:
+          msg = _("Mode on: {detail}").replace("{detail}", detail)
+      else:
+          msg = _("Mode off: {detail}").replace("{detail}", detail)
+      say(msg, 1)

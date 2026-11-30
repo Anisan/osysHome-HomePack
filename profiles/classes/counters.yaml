@@ -1,7 +1,7 @@
 name: Counter
 title: Counter
-parent: Sensors
-version: 5
+parent: Devices
+version: 7
 device_profile: counters
 description: Utility counter
 params:
@@ -10,7 +10,7 @@ params:
   group: sensors
   sort_order: 12
 template: |
-  {% extends "Sensors" %}
+  {% extends "Devices" %}
   {% block object_icon %}
     {% set _t = object.counterType or 'power' %}
     {% if _t == 'water' %}
@@ -23,7 +23,7 @@ template: |
       <i class="fas fa-bolt" style="color:#FF9800"></i>
     {% endif %}
   {% endblock %}
-  {% block object_reading %}
+  {% block header_actions %}
     {% set _unit = object.unit if object.unit else 'kWh' %}
     {% set _day = (object.value - object.valueDay)|round(2) if object.value is not none and object.valueDay is not none else none %}
     <div class="oh-dev-reading">
@@ -41,36 +41,38 @@ template: |
       {{ object.name }}
     {% endif %}
   {% endblock %}
-  {% block object_ext %}
+  {% block object_info %}
     {% set _unit = object.unit if object.unit else 'kWh' %}
     {% set _cur = object.currency if object.currency else '₽' %}
     {% set _hour = (object.value - object.valueHour)|round(2) if object.value is not none and object.valueHour is not none else none %}
     {% set _month = (object.value - object.valueMonth)|round(2) if object.value is not none and object.valueMonth is not none else none %}
-    <div class="oh-dev-metrics is-compact">
-      {% if _hour is not none %}
-      <div class="oh-dev-metric is-secondary" title="За час">
-        <span class="v">{{ _hour }}</span><span class="u">{{ _unit }}/ч</span>
+    <div class="oh-dev-ext">
+      <div class="oh-dev-metrics is-compact">
+        {% if _hour is not none %}
+        <div class="oh-dev-metric is-secondary" title="За час">
+          <span class="v">{{ _hour }}</span><span class="u">{{ _unit }}/ч</span>
+        </div>
+        {% endif %}
+        {% if _month is not none %}
+        <div class="oh-dev-metric is-secondary" title="За месяц">
+          <span class="v">{{ _month }}</span><span class="u">{{ _unit }}/м</span>
+        </div>
+        {% endif %}
+        {% if object.value is not none %}
+        <div class="oh-dev-metric is-secondary" title="Показание">
+          <span class="v">{{ object.value }}</span><span class="u">{{ _unit }}</span>
+        </div>
+        {% endif %}
+        {% if object.activeRate is not none %}
+        <div class="oh-dev-metric is-secondary" title="Тариф">
+          <span class="v">{{ object.activeRate }}</span><span class="u">{{ _cur }}/{{ _unit }}</span>
+        </div>
+        {% elif object.cost is not none %}
+        <div class="oh-dev-metric is-secondary" title="Тариф">
+          <span class="v">{{ object.cost }}</span><span class="u">{{ _cur }}/{{ _unit }}</span>
+        </div>
+        {% endif %}
       </div>
-      {% endif %}
-      {% if _month is not none %}
-      <div class="oh-dev-metric is-secondary" title="За месяц">
-        <span class="v">{{ _month }}</span><span class="u">{{ _unit }}/м</span>
-      </div>
-      {% endif %}
-      {% if object.value is not none %}
-      <div class="oh-dev-metric is-secondary" title="Показание">
-        <span class="v">{{ object.value }}</span><span class="u">{{ _unit }}</span>
-      </div>
-      {% endif %}
-      {% if object.activeRate is not none %}
-      <div class="oh-dev-metric is-secondary" title="Тариф">
-        <span class="v">{{ object.activeRate }}</span><span class="u">{{ _cur }}/{{ _unit }}</span>
-      </div>
-      {% elif object.cost is not none %}
-      <div class="oh-dev-metric is-secondary" title="Тариф">
-        <span class="v">{{ object.cost }}</span><span class="u">{{ _cur }}/{{ _unit }}</span>
-      </div>
-      {% endif %}
     </div>
   {% endblock %}
 properties:

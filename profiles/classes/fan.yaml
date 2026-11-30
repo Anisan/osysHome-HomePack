@@ -1,0 +1,44 @@
+name: Fan
+title: Fan
+parent: Controllers
+version: 1
+device_profile: fan
+description: Fan
+params:
+  icon: fas fa-fan
+  color: "#00BCD4"
+  group: controllers
+  sort_order: 8
+template: |
+  {% extends "Controllers" %}
+  {% block object_icon %}<i class="fas fa-fan {% if object.status == 1 %}text-info{% else %}text-muted{% endif %}"></i>{% endblock %}
+  {% block object_status %}
+    {% if object.status == 1 %}Вкл{% else %}Выкл{% endif %}{% if object.speed is not none %} · {{ object.speed }}%{% endif %}
+  {% endblock %}
+  {% block object_ext %}
+    <div class="d-flex align-items-center gap-2">
+      <i class="fas fa-wind text-info"></i>
+      <input type="range"
+             class="oh-dev-range form-range"
+             min="0"
+             max="100"
+             value="{{ object.speed if object.speed is not none else 0 }}"
+             onchange="setProperty('{{ object.name }}.speed', this.value)">
+      <span class="small text-muted" style="min-width:2.5rem;text-align:right">{{ object.speed if object.speed is not none else 0 }}%</span>
+    </div>
+  {% endblock %}
+properties:
+  speed:
+    type: int
+    history: 60
+    description: Fan speed
+    params:
+      icon: fas fa-tachometer-alt
+      color: "#00BCD4"
+      group: state
+      sort_order: 2
+      min: 0
+      max: 100
+      unit: "%"
+      default_value: "50"
+methods: {}

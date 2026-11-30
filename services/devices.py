@@ -1,6 +1,7 @@
 """Логика админ-страницы: добавление комнат, режимов и устройств."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import uuid
@@ -195,6 +196,86 @@ def _resolve_editor_group(stored: str, lang: str | None = None) -> tuple[str, st
     return raw, raw
 
 
+def _split_object_method(value: Any) -> tuple[str, str]:
+    """Разбирает значение Object.method на пару (object, method)."""
+    raw = str(value or "").strip()
+    if not raw or raw == "None":
+        return "", ""
+    if "." in raw:
+        obj_name, method_name = raw.split(".", 1)
+        return obj_name.strip(), method_name.strip()
+    return raw, ""
+
+
+def _default_reaction_presets() -> list[str]:
+    """Типовые события кнопок/пультов/кубиков (z2m и аналоги)."""
+    base = [
+        "single",
+        "double",
+        "triple",
+        "quadruple",
+        "hold",
+        "release",
+        "many",
+    ]
+    gestures = [
+        "shake",
+        "throw",
+        "wakeup",
+        "fall",
+        "tap",
+        "slide",
+        "flip180",
+        "flip90",
+        "rotate_left",
+        "rotate_right",
+    ]
+    multi: list[str] = []
+    for num in range(1, 7):
+        for kind in ("single", "double", "triple", "hold", "release"):
+            multi.append(f"button_{num}_{kind}")
+    return base + multi + gestures
+
+
+def _parse_reactions_map(value: Any) -> dict[str, str]:
+    """Нормализует reactions в dict[event] = Object.method."""
+    data = value
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return {}
+        try:
+            data = json.loads(text)
+        except Exception:
+            return {}
+    if not isinstance(data, dict):
+        return {}
+    result: dict[str, str] = {}
+    for key, target in data.items():
+        event = str(key or "").strip()
+        method = str(target or "").strip()
+        if event and method:
+            result[event] = method
+    return result
+
+
+def _reactions_rows(value: Any) -> list[dict[str, str]]:
+    """Строки редактора reactions: event / object / method."""
+    rows: list[dict[str, str]] = []
+    for event, target in _parse_reactions_map(value).items():
+        obj_name, method_name = _split_object_method(target)
+        rows.append(
+            {
+                "event": event,
+                "object": obj_name,
+                "method": method_name,
+                "target": target,
+            }
+        )
+    rows.sort(key=lambda item: item["event"].lower())
+    return rows
+
+
 def collect_editor_fields(obj, rooms: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """Собирает свойства с params.editor=true для формы редактора объекта."""
     rooms = rooms or []
@@ -205,6 +286,20 @@ def collect_editor_fields(obj, rooms: list[dict[str, Any]] | None = None) -> lis
         if not params.get("editor"):
             continue
         group = str(params.get("group") or "").strip() or "other"
+        options_source = params.get("options_source")
+        linked_object = ""
+        linked_method = ""
+        reactions_rows: list[dict[str, str]] = []
+        event_presets: list[str] = []
+        if options_source == "method":
+            linked_object, linked_method = _split_object_method(prop.value)
+        elif options_source == "reactions":
+            reactions_rows = _reactions_rows(prop.value)
+            raw_presets = params.get("event_presets")
+            if isinstance(raw_presets, list) and raw_presets:
+                event_presets = [str(item).strip() for item in raw_presets if str(item).strip()]
+            else:
+                event_presets = _default_reaction_presets()
         field: dict[str, Any] = {
             "name": prop_name,
             "label": prop.description or prop_name,
@@ -213,7 +308,7 @@ def collect_editor_fields(obj, rooms: list[dict[str, Any]] | None = None) -> lis
             "icon": params.get("icon") or "fas fa-cog",
             "color": params.get("color") or "#607D8B",
             "read_only": bool(params.get("read_only")),
-            "options_source": params.get("options_source"),
+            "options_source": options_source,
             "options_class": str(params.get("options_class") or "").strip(),
             "options": _editor_options_for_source(params, rooms),
             "enum_values": params.get("enum_values") if isinstance(params.get("enum_values"), dict) else {},
@@ -224,6 +319,10 @@ def collect_editor_fields(obj, rooms: list[dict[str, Any]] | None = None) -> lis
             "url": bool(params.get("url")),
             "image": bool(params.get("image")),
             "group": group,
+            "linked_object": linked_object,
+            "linked_method": linked_method,
+            "reactions_rows": reactions_rows,
+            "event_presets": event_presets,
         }
         fields.append(field)
     fields.sort(key=lambda item: (item.get("sort_order", 1000), item["name"]))
@@ -355,6 +454,33 @@ def save_object_editor(
                 continue
             value = (form.get(form_key) or "").strip()
             setProperty(f"{name}.{prop_name}", value, source="HomePack")
+            continue
+
+        # Выбор Object.method через render_linked_select
+        if field.get("options_source") == "method":
+            obj_part = (form.get(f"{form_key}_object") or "").strip()
+            method_part = (form.get(f"{form_key}_method") or "").strip()
+            if obj_part and method_part:
+                value = f"{obj_part}.{method_part}"
+            else:
+                value = ""
+            setProperty(f"{name}.{prop_name}", value, source="HomePack")
+            continue
+
+        # Карта событий → Object.method (JSON из редактора reactions)
+        if field.get("options_source") == "reactions":
+            raw = form.get(form_key)
+            if raw is None:
+                continue
+            try:
+                parsed = json.loads(raw) if isinstance(raw, str) else raw
+            except Exception:
+                return False, translate_system("Invalid property value", lang=target_lang)
+            setProperty(
+                f"{name}.{prop_name}",
+                _parse_reactions_map(parsed),
+                source="HomePack",
+            )
             continue
 
         if prop_type == "bool":

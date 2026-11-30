@@ -1,7 +1,7 @@
 name: Devices
 title: Devices
 parent: null
-version: 12
+version: 13
 device_profile: devices
 description: Devices
 params:
@@ -11,12 +11,12 @@ params:
   sort_order: 3
 template: |
   <link rel="stylesheet" href="/HomePack/static/device-cards.css">
-  <div class="oh-dev{% block card_class %}{% endblock %}{% if object.disabled %} is-disabled{% endif %}">
+  <div class="oh-dev{% block card_class %}{% endblock %}{% if object.disabled %} is-disabled{% endif %}{% if object.alive is not none and not object.alive %} is-offline{% endif %}">
     <div class="oh-dev-row">
       <div class="oh-dev-icon">
         {% block object_icon %}<i class="fas fa-microchip text-primary"></i>{% endblock %}
         {% if object.alive is not none %}
-          <span class="oh-dev-alive {% if object.alive %}on{% endif %}"></span>
+          <span class="oh-dev-alive {% if object.alive %}on{% else %}off{% endif %}" title="{% if object.alive %}Online{% else %}Offline{% endif %}"></span>
         {% endif %}
       </div>
       <div class="oh-dev-meta">
