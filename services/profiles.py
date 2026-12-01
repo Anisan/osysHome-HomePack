@@ -14,8 +14,9 @@ from app.core.lib.object_tree import invalidate_objects_tree_cache
 from app.core.main.ObjectsStorage import objects_storage
 from app.core.models.Clasess import Class, Method, Object, Property
 from app.database import session_scope
+from flask import current_app
+from app import translate, get_current_language
 from app.logging_config import getLogger
-from plugins.HomePack.services.i18n import get_system_language, translate_system
 
 _default_logger = getLogger("HomePack.profiles")
 
@@ -69,7 +70,7 @@ def _translate_group(raw_group: str, lang: str) -> str:
         return group
     # Ключи вроде system/battery → System/Battery для словаря переводов
     label = group.replace("_", " ").capitalize() if ("_" in group or group.islower()) else group
-    return translate_system(label, lang=lang)
+    return translate(label, lang=lang)
 
 
 def _clean_params(raw_params: dict[str, Any] | None, lang: str) -> dict[str, Any]:
@@ -82,7 +83,7 @@ def _clean_params(raw_params: dict[str, Any] | None, lang: str) -> dict[str, Any
             continue
         if key == "enum_values" and isinstance(value, dict):
             cleaned[key] = {
-                str(enum_key): translate_system(str(enum_label), lang=lang)
+                str(enum_key): translate(str(enum_label), lang=lang)
                 for enum_key, enum_label in value.items()
             }
         elif key == "group" and isinstance(value, str):
@@ -232,12 +233,96 @@ def _dump_params(params: dict[str, Any]) -> str:
     return json.dumps(params, ensure_ascii=False)
 
 
+def _stamp_profile_owner(params: dict[str, Any]) -> dict[str, Any]:
+    """Помечает params свойста/метода как принадлежащие профилю HomePack."""
+    result = dict(params)
+    result["profile_owner"] = PROFILE_OWNER
+    return result
+
+
+def _is_profile_owned_entity(raw_params: str | None, *, parent_is_profile: bool) -> bool:
+    """True, если prop/method считается частью профиля и может быть удалён при отсутствии в YAML.
+
+    - явный profile_owner=HomePack;
+    - либо родитель (класс/объект) профильный и owner у сущности не задан (хвост до штампа).
+    Чужой profile_owner не трогаем.
+    """
+    params = _parse_params_dict(raw_params)
+    owner = params.get("profile_owner")
+    if owner == PROFILE_OWNER:
+        return True
+    if owner not in (None, ""):
+        return False
+    return bool(parent_is_profile)
+
+
+def _delete_orphan_profile_entities(
+    session,
+    *,
+    existing_props: dict[str, Property],
+    existing_methods: dict[str, Method],
+    props_spec: dict[str, Any],
+    methods_spec: dict[str, Any],
+    parent_is_profile: bool,
+    log,
+    label: str,
+) -> bool:
+    """Удаляет профильные props/methods, которых больше нет в YAML. Возвращает True при удалениях."""
+    changed = False
+
+    orphan_props = sorted(set(existing_props.keys()) - set(props_spec.keys()))
+    for prop_name in orphan_props:
+        prop_row = existing_props.get(prop_name)
+        if prop_row is None:
+            continue
+        if is_params_protected(prop_row.params):
+            log.warning("%s: свойство '%s' protected — пропуск удаления (нет в YAML)", label, prop_name)
+            continue
+        if not _is_profile_owned_entity(prop_row.params, parent_is_profile=parent_is_profile):
+            log.info("%s: свойство '%s' вне YAML сохранено (не профиль HomePack)", label, prop_name)
+            continue
+        session.delete(prop_row)
+        existing_props.pop(prop_name, None)
+        changed = True
+        log.info("%s: удалено профильное свойство '%s' (нет в YAML)", label, prop_name)
+
+    # Сбросить method_id у оставшихся свойств, ссылающихся на удаляемые методы
+    orphan_methods = sorted(set(existing_methods.keys()) - set(methods_spec.keys()))
+    orphan_method_ids = {
+        existing_methods[name].id
+        for name in orphan_methods
+        if name in existing_methods and getattr(existing_methods[name], "id", None) is not None
+    }
+    if orphan_method_ids:
+        for prop_row in existing_props.values():
+            if prop_row.method_id in orphan_method_ids:
+                prop_row.method_id = None
+                changed = True
+
+    for method_name in orphan_methods:
+        method_row = existing_methods.get(method_name)
+        if method_row is None:
+            continue
+        if is_params_protected(method_row.params):
+            log.warning("%s: метод '%s' protected — пропуск удаления (нет в YAML)", label, method_name)
+            continue
+        if not _is_profile_owned_entity(method_row.params, parent_is_profile=parent_is_profile):
+            log.info("%s: метод '%s' вне YAML сохранён (не профиль HomePack)", label, method_name)
+            continue
+        session.delete(method_row)
+        existing_methods.pop(method_name, None)
+        changed = True
+        log.info("%s: удалён профильный метод '%s' (нет в YAML)", label, method_name)
+
+    return changed
+
+
 def _sync_single_profile(spec: dict[str, Any], lang: str, log) -> None:
     """Синхронизирует один класс с YAML. Перезагружает объекты класса только при реальных изменениях и только один раз."""
     class_name: str = spec["name"]
     parent_name: str | None = spec.get("parent")
     raw_desc = spec.get("description") or spec.get("title") or class_name
-    translated_desc = translate_system(str(raw_desc), lang=lang)
+    translated_desc = translate(str(raw_desc), lang=lang)
     template_val = spec.get("template")
     template_str = str(template_val) if template_val is not None else None
 
@@ -330,29 +415,14 @@ def _sync_single_profile(spec: dict[str, Any], lang: str, log) -> None:
             .all()
         }
 
-        extra_methods = sorted(set(existing_methods.keys()) - set(methods_spec.keys()))
-        if extra_methods:
-            log.info(
-                "Класс '%s': сохранены дополнительные методы вне YAML: %s",
-                class_name,
-                ", ".join(extra_methods),
-            )
-        extra_props = sorted(set(existing_props.keys()) - set(props_spec.keys()))
-        if extra_props:
-            log.info(
-                "Класс '%s': сохранены дополнительные свойства вне YAML: %s",
-                class_name,
-                ", ".join(extra_props),
-            )
-
         # Методы сначала — свойства ссылаются на них по имени
         for method_name, m_spec in methods_spec.items():
             m_data = m_spec or {}
             m_desc_key = m_data.get("description") or ""
-            m_desc = translate_system(str(m_desc_key), lang=lang) if m_desc_key else ""
+            m_desc = translate(str(m_desc_key), lang=lang) if m_desc_key else ""
             m_code = str(m_data.get("code") or "")
             m_call_parent = int(m_data.get("call_parent", 0))
-            m_params = _clean_params(m_data.get("params"), lang=lang)
+            m_params = _stamp_profile_owner(_clean_params(m_data.get("params"), lang=lang))
 
             method_row = existing_methods.get(method_name)
             if method_row is None:
@@ -388,12 +458,12 @@ def _sync_single_profile(spec: dict[str, Any], lang: str, log) -> None:
         for prop_name, p_spec in props_spec.items():
             p_data = p_spec or {}
             p_desc_key = p_data.get("description") or ""
-            p_desc = translate_system(str(p_desc_key), lang=lang) if p_desc_key else ""
+            p_desc = translate(str(p_desc_key), lang=lang) if p_desc_key else ""
             p_history = int(p_data.get("history", 0))
             p_type = _resolve_property_type(p_data.get("type", ""), log)
             p_method_raw = p_data.get("method")
             p_method = str(p_method_raw).strip() if p_method_raw else ""
-            p_params = _clean_params(p_data.get("params"), lang=lang)
+            p_params = _stamp_profile_owner(_clean_params(p_data.get("params"), lang=lang))
 
             desired_method_id: int | None = None
             if p_method:
@@ -451,6 +521,20 @@ def _sync_single_profile(spec: dict[str, Any], lang: str, log) -> None:
                 prop_row.method_id = desired_method_id
                 changed = True
 
+        # Профильный класс: удалить props/methods, которых больше нет в YAML
+        parent_is_profile = True  # sync только для YAML HomePack
+        if _delete_orphan_profile_entities(
+            session,
+            existing_props=existing_props,
+            existing_methods=existing_methods,
+            props_spec=props_spec,
+            methods_spec=methods_spec,
+            parent_is_profile=parent_is_profile,
+            log=log,
+            label=f"Класс '{class_name}'",
+        ):
+            changed = True
+
         if changed:
             session.commit()
 
@@ -488,7 +572,7 @@ def _sync_single_object_profile(spec: dict[str, Any], lang: str, log) -> None:
     object_name: str = spec["name"]
     class_name: str = spec["class"]
     raw_desc = spec.get("description") or spec.get("title") or object_name
-    translated_desc = translate_system(str(raw_desc), lang=lang)
+    translated_desc = translate(str(raw_desc), lang=lang)
     template_val = spec.get("template")
     template_str = str(template_val) if template_val is not None else None
 
@@ -576,10 +660,10 @@ def _sync_single_object_profile(spec: dict[str, Any], lang: str, log) -> None:
         for method_name, m_spec in methods_spec.items():
             m_data = m_spec or {}
             m_desc_key = m_data.get("description") or ""
-            m_desc = translate_system(str(m_desc_key), lang=lang) if m_desc_key else ""
+            m_desc = translate(str(m_desc_key), lang=lang) if m_desc_key else ""
             m_code = str(m_data.get("code") or "")
             m_call_parent = int(m_data.get("call_parent", 0))
-            m_params = _clean_params(m_data.get("params"), lang=lang)
+            m_params = _stamp_profile_owner(_clean_params(m_data.get("params"), lang=lang))
 
             method_row = existing_methods.get(method_name)
             if method_row is None:
@@ -614,12 +698,12 @@ def _sync_single_object_profile(spec: dict[str, Any], lang: str, log) -> None:
         for prop_name, p_spec in props_spec.items():
             p_data = p_spec or {}
             p_desc_key = p_data.get("description") or ""
-            p_desc = translate_system(str(p_desc_key), lang=lang) if p_desc_key else ""
+            p_desc = translate(str(p_desc_key), lang=lang) if p_desc_key else ""
             p_history = int(p_data.get("history", 0))
             p_type = _resolve_property_type(p_data.get("type", ""), log)
             p_method_raw = p_data.get("method")
             p_method = str(p_method_raw).strip() if p_method_raw else ""
-            p_params = _clean_params(p_data.get("params"), lang=lang)
+            p_params = _stamp_profile_owner(_clean_params(p_data.get("params"), lang=lang))
 
             desired_method_id: int | None = None
             if p_method:
@@ -676,6 +760,18 @@ def _sync_single_object_profile(spec: dict[str, Any], lang: str, log) -> None:
                 prop_row.method_id = desired_method_id
                 changed = True
 
+        if _delete_orphan_profile_entities(
+            session,
+            existing_props=existing_props,
+            existing_methods=existing_methods,
+            props_spec=props_spec,
+            methods_spec=methods_spec,
+            parent_is_profile=True,
+            log=log,
+            label=f"Объект '{object_name}'",
+        ):
+            changed = True
+
         if changed:
             session.commit()
 
@@ -693,7 +789,7 @@ def _sync_single_object_profile(spec: dict[str, Any], lang: str, log) -> None:
 def ensure_object_profiles(profiles_dir: str | None = None, logger=None) -> list[dict[str, Any]]:
     """Синхронизирует объекты по YAML из profiles/objects."""
     log = logger or _default_logger
-    lang = get_system_language()
+    lang = current_app.config.get("DEFAULT_LANGUAGE", "en")
     specs = load_object_profile_specs(profiles_dir=profiles_dir)
     log.info("Синхронизация %s профилей объектов Devices", len(specs))
     for spec in specs:
@@ -709,7 +805,7 @@ def ensure_seed_objects(logger=None, profiles_dir: str | None = None) -> None:
 def ensure_profiles(profiles_dir: str | None = None, logger=None) -> list[dict[str, Any]]:
     """Приводит классы и объекты в БД к YAML-профилям плагина Devices."""
     log = logger or _default_logger
-    lang = get_system_language()
+    lang = current_app.config.get("DEFAULT_LANGUAGE", "en")
     specs = load_profile_specs(profiles_dir=profiles_dir)
     log.info("Синхронизация %s профилей классов Devices (язык=%s)", len(specs), lang)
     for spec in specs:
@@ -735,7 +831,7 @@ def get_leaf_device_types(
     lang: str | None = None,
 ) -> list[dict[str, Any]]:
     """Возвращает карточки конечных типов устройств из поддерева Devices."""
-    target_lang = lang or get_system_language()
+    target_lang = lang or get_current_language()
     specs = load_profile_specs(profiles_dir=profiles_dir)
     parent_map = {s["name"]: s.get("parent") for s in specs}
     parents_with_children = {
@@ -756,7 +852,7 @@ def get_leaf_device_types(
         leaves.append(
             {
                 "name": name,
-                "title": translate_system(title_key, lang=target_lang),
+                "title": translate(title_key, lang=target_lang),
                 "parent": spec.get("parent") or DEVICES_ROOT_CLASS,
                 "icon": raw_params.get("icon", "fas fa-microchip"),
                 "color": raw_params.get("color", "#2196F3"),
@@ -771,10 +867,10 @@ def get_profile_titles_map(
     lang: str | None = None,
 ) -> dict[str, str]:
     """Возвращает словарь {имя_класса: переведённый title} по всем YAML-профилям."""
-    target_lang = lang or get_system_language()
+    target_lang = lang or get_current_language()
     specs = load_profile_specs(profiles_dir=profiles_dir)
     return {
-        s["name"]: translate_system(
+        s["name"]: translate(
             str(s.get("title") or s.get("description") or s["name"]),
             lang=target_lang,
         )

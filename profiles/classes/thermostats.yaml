@@ -1,7 +1,7 @@
 name: Thermostats
 title: Thermostat
 parent: Controllers
-version: 9
+version: 11
 device_profile: thermostats
 description: Thermostat
 params:
@@ -22,6 +22,9 @@ template: |
     </div>
   {% endblock %}
   {% block object_ext %}
+    {% set _has_heat = object.relayLink %}
+    {% set _has_cool = object.coolRelayLink or object.relayLink %}
+    {% set _can_control = _has_heat or object.coolRelayLink %}
     <div class="oh-dev-metrics">
       <div class="oh-dev-metric is-secondary">
         <span class="v">{{ object.targetValue if object.targetValue is not none else '—' }}</span><span class="u">° цель</span>
@@ -32,6 +35,7 @@ template: |
       </div>
       {% endif %}
     </div>
+    {% if _can_control %}
     <div class="oh-dev-ext--controls">
       <div class="d-flex align-items-center gap-2">
         <input type="range"
@@ -44,27 +48,30 @@ template: |
         <span class="small text-muted" style="min-width:2.4rem;text-align:right;font-variant-numeric:tabular-nums">{{ object.targetValue if object.targetValue is not none else '—' }}°</span>
       </div>
       <div class="oh-dev-modes">
-        <button type="button"
-                class="oh-dev-mode {% if object.mode == 'eco' %}is-active{% endif %}"
-                title="Эконом"
-                onclick="event.stopPropagation(); setProperty('{{ object.name }}.mode', 'eco')">
-          <span>Eco</span>
-        </button>
-        <button type="button"
-                class="oh-dev-mode {% if object.mode == 'heat' %}is-active{% endif %}"
-                title="Нагрев"
-                onclick="event.stopPropagation(); setProperty('{{ object.name }}.mode', 'heat')">
-          <span>Heat</span>
-        </button>
+        {% if _has_heat %}
+        <button type="button" class="oh-dev-mode {% if object.mode == 'eco' %}is-active{% endif %}" title="Эконом"
+                onclick="event.stopPropagation(); setProperty('{{ object.name }}.mode', 'eco')"><span>Eco</span></button>
+        <button type="button" class="oh-dev-mode {% if object.mode == 'heat' %}is-active{% endif %}" title="Нагрев"
+                onclick="event.stopPropagation(); setProperty('{{ object.name }}.mode', 'heat')"><span>Heat</span></button>
+        {% endif %}
+        {% if _has_cool %}
+        <button type="button" class="oh-dev-mode {% if object.mode == 'cool' %}is-active{% endif %}" title="Охлаждение"
+                onclick="event.stopPropagation(); setProperty('{{ object.name }}.mode', 'cool')"><span>Cool</span></button>
+        {% endif %}
+        {% if _has_heat and _has_cool %}
+        <button type="button" class="oh-dev-mode {% if object.mode == 'auto' %}is-active{% endif %}" title="Авто"
+                onclick="event.stopPropagation(); setProperty('{{ object.name }}.mode', 'auto')"><span>Auto</span></button>
+        {% endif %}
       </div>
     </div>
+    {% endif %}
   {% endblock %}
 properties:
   mode:
     type: enum
     history: 0
     method: changeMode
-    description: Operating mode (eco, heat)
+    description: Operating mode
     params:
       icon: fas fa-sliders-h
       color: "#2ED16C"
@@ -72,8 +79,10 @@ properties:
       sort_order: 1
       default_value: heat
       enum_values:
-        eco: Эконом
-        heat: Нагрев
+        eco: Eco
+        heat: Heat
+        cool: Cool
+        auto: Auto
   value:
     type: float
     history: 0
@@ -118,6 +127,18 @@ properties:
       sort_order: 6
       unit: "°C"
       editor: true
+  coolValue:
+    type: float
+    history: 0
+    description: Cool mode temperature setpoint
+    params:
+      icon: fas fa-snowflake
+      color: "#03A9F4"
+      group: settings
+      sort_order: 7
+      unit: "°C"
+      default_value: "24"
+      editor: true
   sensorLink:
     type: enum
     history: 0
@@ -127,7 +148,7 @@ properties:
       icon: fas fa-thermometer-half
       color: "#FF5722"
       group: settings
-      sort_order: 7
+      sort_order: 8
       editor: true
       options_source: class
       options_class: Climat
@@ -135,16 +156,56 @@ properties:
   relayLink:
     type: enum
     history: 0
-    description: Relay object for control
+    description: Relay object for heat control
     params:
       icon: fas fa-plug
       color: "#607D8B"
       group: settings
-      sort_order: 8
+      sort_order: 9
       editor: true
       options_source: class
       options_class: Relay
       options_label: description
+  coolRelayLink:
+    type: enum
+    history: 0
+    description: Relay object for cool control
+    params:
+      icon: fas fa-snowflake
+      color: "#03A9F4"
+      group: settings
+      sort_order: 10
+      editor: true
+      options_source: class
+      options_class: Relay
+      options_label: description
+  windowLink:
+    type: enum
+    history: 0
+    method: changeWindowLink
+    description: Window sensor pause climate
+    params:
+      icon: fas fa-door-open
+      color: "#FF9800"
+      group: settings
+      sort_order: 11
+      editor: true
+      options_source: class
+      options_class: OpenClose
+      options_label: description
+  windowOpen:
+    type: int
+    history: 0
+    method: changeValue
+    description: Linked window open state
+    params:
+      icon: fas fa-door-open
+      color: "#FF9800"
+      group: state
+      sort_order: 13
+      min: 0
+      max: 1
+      advanced: true
   threshold:
     type: float
     history: 0
@@ -153,8 +214,42 @@ properties:
       icon: fas fa-arrows-alt-v
       color: "#9E9E9E"
       group: settings
-      sort_order: 9
+      sort_order: 12
       default_value: "0.25"
+      editor: true
+  scheduleEnabled:
+    type: bool
+    history: 0
+    method: changeScheduleEnabled
+    description: Enable day/night schedule
+    params:
+      icon: fas fa-calendar-alt
+      color: "#3F51B5"
+      group: settings
+      sort_order: 30
+      default_value: "false"
+      editor: true
+  dayStart:
+    type: str
+    history: 0
+    description: Day schedule start (HH:MM)
+    params:
+      icon: fas fa-sun
+      color: "#FFC107"
+      group: settings
+      sort_order: 31
+      default_value: "07:00"
+      editor: true
+  nightStart:
+    type: str
+    history: 0
+    description: Night schedule start (HH:MM)
+    params:
+      icon: fas fa-moon
+      color: "#3F51B5"
+      group: settings
+      sort_order: 32
+      default_value: "23:00"
       editor: true
 methods:
   changeSensorLink:
@@ -179,6 +274,25 @@ methods:
           if sensor_temp is not None:
               self.updateProperty("value", sensor_temp)
           self.changeValue()
+  changeWindowLink:
+    description: Window sensor link changed
+    call_parent: -1
+    params:
+      icon: fas fa-door-open
+      color: "#FF9800"
+      group: settings
+      sort_order: 6
+      advanced: true
+    code: |
+      p = params or {}
+      old_w = str(p.get("OLD_VALUE") or "").strip()
+      new_w = str(p.get("NEW_VALUE") or "").strip()
+      target = self.name + ".windowOpen"
+      if old_w and old_w != new_w:
+          callMethod(old_w + ".removeLinkTarget", {"PROP": "status", "TARGET": target}, source=self.name)
+      if new_w:
+          callMethod(new_w + ".addLinkTarget", {"PROP": "status", "TARGET": target}, source=self.name)
+      self.changeValue()
   changedStatus:
     description: Status changed
     call_parent: -1
@@ -190,6 +304,8 @@ methods:
       advanced: true
     code: |
       self.changeValue()
+      if int(getattr(self, "status", 0) or 0) == 1 and getattr(self, "scheduleEnabled", False):
+          self.callMethod("startSchedule", source=self.name)
   changeValue:
     description: Update relay by temperature
     call_parent: 0
@@ -201,31 +317,71 @@ methods:
       advanced: true
     code: |
       status = self.status
-      relay = self.relayLink
+      heat_relay = str(getattr(self, "relayLink", None) or "").strip()
+      cool_relay = str(getattr(self, "coolRelayLink", None) or "").strip() or heat_relay
       sensor = self.sensorLink
       value = self.value
-      # Температура с привязанного датчика климата (если задан)
       if sensor:
           sensor_temp = getProperty(sensor + ".temp")
           if sensor_temp is not None:
               value = sensor_temp
               if self.value != value:
                   self.updateProperty("value", value)
-      if not relay:
-          return
-      if status == 1:
-          target = self.targetValue
-          threshold = self.threshold
-          if threshold is None:
-              threshold = 0.25
-          if value is None or target is None:
+
+      # Открытое окно — пауза климата
+      window = str(getattr(self, "windowLink", None) or "").strip()
+      window_open = False
+      if window:
+          try:
+              window_open = int(getProperty(window + ".status") or 0) == 1
+          except Exception:
+              window_open = False
+
+      def _set_relay(name, on):
+          if not name:
               return
+          setProperty(name + ".status", 1 if on else 0, self.name)
+
+      if status != 1 or window_open:
+          _set_relay(heat_relay, False)
+          if cool_relay != heat_relay:
+              _set_relay(cool_relay, False)
+          return
+
+      target = self.targetValue
+      threshold = self.threshold
+      if threshold is None:
+          threshold = 0.25
+      if value is None or target is None:
+          return
+
+      mode = str(getattr(self, "mode", "heat") or "heat")
+      if mode == "auto":
+          if value < target - threshold:
+              mode = "heat"
+          elif value > target + threshold:
+              mode = "cool"
+          else:
+              _set_relay(heat_relay, False)
+              if cool_relay != heat_relay:
+                  _set_relay(cool_relay, False)
+              return
+
+      if mode in ("heat", "eco"):
+          if cool_relay and cool_relay != heat_relay:
+              _set_relay(cool_relay, False)
           if target < value - threshold:
-              setProperty(relay + ".status", 0, self.name)
+              _set_relay(heat_relay, False)
           elif target > value + threshold:
-              setProperty(relay + ".status", 1, self.name)
-      else:
-          setProperty(relay + ".status", 0, self.name)
+              _set_relay(heat_relay, True)
+      elif mode == "cool":
+          if heat_relay and cool_relay != heat_relay:
+              _set_relay(heat_relay, False)
+          # охлаждение: включить при жаре
+          if value > target + threshold:
+              _set_relay(cool_relay, True)
+          elif value < target - threshold:
+              _set_relay(cool_relay, False)
   changeMode:
     description: Mode changed
     call_parent: 0
@@ -241,6 +397,8 @@ methods:
           self.targetValue = self.ecoValue
       elif mode == "heat":
           self.targetValue = self.normalValue
+      elif mode == "cool":
+          self.targetValue = self.coolValue
       self.changeValue()
   changeTargetValue:
     description: Target temperature changed
@@ -258,4 +416,96 @@ methods:
           self.ecoValue = value
       elif mode == "heat":
           self.normalValue = value
+      elif mode == "cool":
+          self.coolValue = value
       self.changeValue()
+  changeScheduleEnabled:
+    description: Schedule toggle
+    call_parent: -1
+    params:
+      icon: fas fa-calendar-alt
+      color: "#3F51B5"
+      group: settings
+      sort_order: 30
+      advanced: true
+    code: |
+      enabled = bool((params or {}).get("NEW_VALUE"))
+      try:
+          clearTimeout(self.name + "_schedule_timeout")
+      except Exception:
+          pass
+      if enabled and int(getattr(self, "status", 0) or 0) == 1:
+          self.callMethod("startSchedule", source=self.name)
+  startSchedule:
+    description: Start day/night schedule
+    call_parent: -1
+    params:
+      icon: fas fa-play
+      color: "#3F51B5"
+      group: settings
+      sort_order: 31
+      advanced: true
+    code: |
+      if not getattr(self, "scheduleEnabled", False):
+          return
+      self.callMethod("tickSchedule", source=self.name)
+  tickSchedule:
+    description: Apply day/night setpoint
+    call_parent: -1
+    params:
+      icon: fas fa-sync
+      color: "#3F51B5"
+      group: settings
+      sort_order: 32
+      advanced: true
+    code: |
+      try:
+          clearTimeout(self.name + "_schedule_timeout")
+      except Exception:
+          pass
+      if not getattr(self, "scheduleEnabled", False):
+          return
+      if int(getattr(self, "status", 0) or 0) != 1:
+          return
+
+      def _parse_hm(raw, default_h, default_m):
+          text = str(raw or "").strip()
+          try:
+              parts = text.split(":")
+              h = int(parts[0])
+              m = int(parts[1]) if len(parts) > 1 else 0
+              if 0 <= h <= 23 and 0 <= m <= 59:
+                  return h, m
+          except Exception:
+              pass
+          return default_h, default_m
+
+      day_h, day_m = _parse_hm(getattr(self, "dayStart", "07:00"), 7, 0)
+      night_h, night_m = _parse_hm(getattr(self, "nightStart", "23:00"), 23, 0)
+      local_now = convert_utc_to_local(get_now_to_utc())
+      minutes = local_now.hour * 60 + local_now.minute
+      day_min = day_h * 60 + day_m
+      night_min = night_h * 60 + night_m
+
+      if day_min <= night_min:
+          is_day = day_min <= minutes < night_min
+      else:
+          is_day = minutes >= day_min or minutes < night_min
+
+      if is_day:
+          if str(getattr(self, "mode", "") or "") != "cool":
+              self.setProperty("mode", "heat", source=self.name)
+      else:
+          self.setProperty("mode", "eco", source=self.name)
+
+      # следующий тик через минуту до ближайшей границы
+      next_boundary = night_min if is_day else day_min
+      delay = (next_boundary - minutes) * 60
+      if delay <= 0:
+          delay += 24 * 3600
+      if delay < 60:
+          delay = 60
+      try:
+          self.callMethodTimeout("tickSchedule", delay, source=self.name)
+      except Exception as ex:
+          logger.warning("Thermostats.tickSchedule: %s", ex)

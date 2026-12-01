@@ -1,7 +1,7 @@
 name: CO2
 title: CO2 sensor
 parent: Sensors
-version: 5
+version: 7
 device_profile: co2
 description: CO2 sensor
 params:
@@ -65,19 +65,6 @@ properties:
       sort_order: 22
       default_value: "true"
       editor: true
-  fanLink:
-    type: enum
-    history: 0
-    description: Linked fan
-    params:
-      icon: fas fa-fan
-      color: "#00BCD4"
-      group: settings
-      sort_order: 23
-      editor: true
-      options_source: class
-      options_class: Fan
-      options_label: description
 methods:
   onChangeValue:
     description: CO2 value changed
@@ -101,21 +88,10 @@ methods:
           high = int(getattr(self, "thresholdHigh", 1000) or 1000)
       except Exception:
           high = 1000
-      try:
-          ok = int(getattr(self, "thresholdOk", 800) or 800)
-      except Exception:
-          ok = 800
-      if ok > high:
-          ok = high
-      fan = str(getattr(self, "fanLink", None) or "").strip()
-      if fan:
-          try:
-              if value >= high:
-                  callMethod(fan + ".turnOn", source=self.name)
-              elif value <= ok:
-                  callMethod(fan + ".turnOff", source=self.name)
-          except Exception as ex:
-              logger.warning("CO2: вентилятор '%s': %s", fan, ex)
+      room_name = str(getattr(self, "location", None) or "").strip()
+      if room_name:
+          setProperty(room_name + ".co2", value, source=self.name)
+      self.callMethod("pushLinked", {"PROP": "value", "VALUE": value}, source=self.name)
       if value < high:
           return
       if not getattr(self, "notifyOnHigh", True):

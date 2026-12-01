@@ -1,7 +1,7 @@
 name: Lock
 title: Lock
 parent: Controllers
-version: 1
+version: 2
 device_profile: lock
 description: Door lock
 params:
@@ -13,18 +13,7 @@ template: |
   {% extends "Controllers" %}
   {% block object_icon %}<i class="fas {% if object.status == 1 %}fa-lock text-success{% else %}fa-lock-open text-warning{% endif %}"></i>{% endblock %}
   {% block object_status %}{% if object.status == 1 %}Закрыт{% else %}Открыт{% endif %}{% endblock %}
-properties:
-  lockOnAway:
-    type: bool
-    history: 0
-    description: Lock when Away mode turns on
-    params:
-      icon: fas fa-walking
-      color: "#795548"
-      group: modes
-      sort_order: 54
-      default_value: "true"
-      editor: true
+properties: {}
 methods:
   lock:
     description: Lock door

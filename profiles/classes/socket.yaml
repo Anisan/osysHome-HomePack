@@ -1,0 +1,90 @@
+name: Socket
+title: Smart socket
+parent: Controllers
+version: 1
+device_profile: socket
+description: Smart socket
+params:
+  icon: fas fa-plug
+  color: "#FF7043"
+  group: controllers
+  sort_order: 12
+template: |
+  {% extends "Controllers" %}
+  {% block object_icon %}<i class="fas fa-plug {% if object.status == 1 %}text-warning{% else %}text-muted{% endif %}"></i>{% endblock %}
+  {% block object_status %}
+    {% if object.status == 1 %}Вкл{% else %}Выкл{% endif %}
+    {% if object.power is not none %} · {{ object.power }} Вт{% endif %}
+  {% endblock %}
+  {% block header_actions %}
+    {% if object.power is not none %}
+    <div class="oh-dev-reading">
+      <span class="v">{{ object.power }}</span>
+      <span class="u">Вт</span>
+    </div>
+    {% endif %}
+  {% endblock %}
+properties:
+  power:
+    type: float
+    history: 60
+    description: Power
+    params:
+      icon: fas fa-bolt
+      color: "#FFD60A"
+      group: power
+      sort_order: 2
+      unit: W
+  energy:
+    type: float
+    history: 0
+    description: Energy
+    params:
+      icon: fas fa-battery-full
+      color: "#4CAF50"
+      group: power
+      sort_order: 3
+      unit: kWh
+  autoOffMinutes:
+    type: int
+    history: 0
+    description: Auto off timeout
+    params:
+      icon: fas fa-hourglass-half
+      color: "#FF7043"
+      group: settings
+      sort_order: 20
+      default_value: "0"
+      min: 0
+      max: 1440
+      unit: min
+      editor: true
+methods:
+  changedStatus:
+    description: Status changed
+    call_parent: 0
+    params:
+      icon: fas fa-bell
+      color: "#00991F"
+      group: state
+      sort_order: 4
+      advanced: true
+    code: |
+      self.keepAlive()
+      try:
+          clearTimeout(self.name + "_auto_off_timeout")
+      except Exception:
+          pass
+      try:
+          status = int((params or {}).get("NEW_VALUE", getattr(self, "status", 0)) or 0)
+      except Exception:
+          status = int(getattr(self, "status", 0) or 0)
+      if status != 1:
+          return
+      try:
+          minutes = int(getattr(self, "autoOffMinutes", 0) or 0)
+      except Exception:
+          minutes = 0
+      if minutes <= 0:
+          return
+      self.callMethodTimeout("turnOff", 60 * minutes, source=self.name)

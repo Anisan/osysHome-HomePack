@@ -1,7 +1,7 @@
 name: Room
 title: Room
 parent: null
-version: 12
+version: 14
 device_profile: room
 description: Room
 params:
@@ -18,7 +18,7 @@ template: |
       <div class="oh-room-head">
         <strong class="oh-room-title">{{ object.description or object.name }}</strong>
         <span class="oh-room-motion">
-          {% if object.motion|int == 1 %}
+          {% if object.occupied|int == 1 or object.motion|int == 1 %}
             <i class="fas fa-walking text-warning"></i>
           {% else %}
             <i class="fas fa-male"></i>
@@ -39,6 +39,12 @@ template: |
             <span>{{ object.hum }}%</span>
           </div>
           {% endif %}
+          {% if object.co2 is not none %}
+          <div class="oh-room-metric">
+            <i class="fas fa-wind" style="color: #81c784;"></i>
+            <span>{{ object.co2 }} ppm</span>
+          </div>
+          {% endif %}
         </div>
         <div class="oh-room-col">
           {% if object.power is not none %}
@@ -51,6 +57,12 @@ template: |
           <div class="oh-room-metric">
             <i class="fas fa-sun" style="color: #fff59d;"></i>
             <span>{{ object.light }} лк</span>
+          </div>
+          {% endif %}
+          {% if object.aqi is not none %}
+          <div class="oh-room-metric">
+            <i class="fas fa-smog" style="color: #ce93d8;"></i>
+            <span>AQI {{ object.aqi }}</span>
           </div>
           {% endif %}
         </div>
@@ -92,6 +104,25 @@ properties:
       group: climate
       sort_order: 20
       unit: "%"
+  co2:
+    type: int
+    history: 7
+    description: CO2
+    params:
+      icon: fas fa-wind
+      color: "#81c784"
+      group: climate
+      sort_order: 25
+      unit: ppm
+  aqi:
+    type: float
+    history: 7
+    description: Air quality index
+    params:
+      icon: fas fa-smog
+      color: "#ce93d8"
+      group: climate
+      sort_order: 26
   motion:
     type: int
     history: 7
@@ -104,6 +135,32 @@ properties:
       sort_order: 30
       min: 0
       max: 1
+  occupied:
+    type: int
+    history: 7
+    description: Occupied
+    params:
+      icon: fas fa-user
+      color: "#ffb74d"
+      group: state
+      sort_order: 31
+      min: 0
+      max: 1
+      default_value: "0"
+  occupiedTimeout:
+    type: int
+    history: 0
+    description: Occupied clear timeout (minutes)
+    params:
+      icon: fas fa-hourglass-half
+      color: "#ffb74d"
+      group: settings
+      sort_order: 32
+      default_value: "5"
+      min: 1
+      max: 180
+      unit: min
+      editor: true
   light:
     type: int
     history: 0
@@ -147,17 +204,22 @@ methods:
       sort_order: 1
     code: |
       src = source or "Room"
-      devices = getObjectsByClass("Controllers", True) or []
-      for device in devices:
+      try:
+          eco = getObject("Economy")
+          raw = getattr(eco, "devicesOff", None) if eco is not None else None
+      except Exception:
+          raw = None
+      names = [str(x).strip() for x in raw] if isinstance(raw, (list, tuple)) else []
+      for name in names:
           try:
-              if getattr(device, "disabled", False):
+              device = getObject(name)
+              if device is None or getattr(device, "disabled", False):
                   continue
               if str(getattr(device, "location", None) or "").strip() != self.name:
                   continue
-              if getattr(device, "enableEconomyMode", False):
-                  device.callMethod("turnOff", source=src)
+              device.callMethod("turnOff", source=src)
           except Exception as ex:
-              logger.warning("Room.turnOff: '%s': %s", getattr(device, "name", "?"), ex)
+              logger.warning("Room.turnOff: '%s': %s", name, ex)
   turnOffAll:
     description: Turn off all room devices
     call_parent: -1
@@ -198,6 +260,19 @@ methods:
               device.callMethod("turnOn", source=src)
           except Exception as ex:
               logger.warning("Room.turnOn: '%s': %s", getattr(device, "name", "?"), ex)
+  clearOccupied:
+    description: Clear occupied flag
+    call_parent: -1
+    params:
+      icon: fas fa-user-slash
+      color: "#9E9E9E"
+      group: state
+      sort_order: 5
+      advanced: true
+    code: |
+      if int(getattr(self, "motion", 0) or 0) == 1:
+          return
+      self.setProperty("occupied", 0, source or self.name)
   onChangeMotion:
     description: Motion changed
     call_parent: -1
@@ -210,11 +285,32 @@ methods:
     code: |
       new_value = (params or {}).get("NEW_VALUE")
       try:
+          motion_on = int(new_value or 0) == 1
+      except Exception:
+          motion_on = False
+
+      try:
+          clearTimeout(self.name + "_occupied_timeout")
+      except Exception:
+          pass
+
+      if motion_on:
+          self.setProperty("occupied", 1, source or self.name)
+      else:
+          try:
+              timeout_min = int(getattr(self, "occupiedTimeout", 5) or 5)
+          except Exception:
+              timeout_min = 5
+          if timeout_min < 1:
+              timeout_min = 1
+          self.callMethodTimeout("clearOccupied", 60 * timeout_min, source=self.name)
+
+      try:
           eco = getObject("Economy")
           eco_active = bool(getattr(eco, "active", False)) if eco is not None else False
       except Exception:
           eco_active = False
-      if eco_active and int(new_value or 0) == 0:
+      if eco_active and not motion_on:
           try:
               timeoutoff = int(getProperty("Economy.timeoutOff") or 0)
           except Exception:

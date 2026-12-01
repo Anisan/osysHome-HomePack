@@ -1,0 +1,22 @@
+{% extends "layouts/main.html" %}
+
+{% block title %}{{ _('HomePack') }}{% endblock %}
+
+{% block stylesheets %}{% endblock %}
+
+{% block main %}
+{% if is_home_page %}
+{% include 'includes/navbar.html' %}
+{% endif %}
+
+<div class="{% if is_home_page %}container-fluid{% endif %}">
+  <div class="m-2">
+    {% block module %}{% endblock %}
+  </div>
+</div>
+
+{% include 'includes/scripts.html' %}
+{% include 'includes/websockets.html' %}
+{% endblock main %}
+
+{% block javascripts %}{% endblock %}

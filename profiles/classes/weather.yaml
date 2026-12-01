@@ -1,0 +1,135 @@
+name: Weather
+title: Weather sensor
+parent: Sensors
+version: 2
+device_profile: weather
+description: Weather sensor
+params:
+  icon: fas fa-cloud-sun-rain
+  color: "#03A9F4"
+  group: sensors
+  sort_order: 15
+template: |
+  {% extends "Sensors" %}
+  {% block object_icon %}<i class="fas fa-cloud-sun-rain text-info"></i>{% endblock %}
+  {% block object_ext %}
+    <div class="oh-dev-metrics">
+      <div class="oh-dev-metric">
+        <span class="v">{{ object.temp if object.temp is not none else '—' }}</span><span class="u">°</span>
+      </div>
+      {% if object.hum is not none %}
+      <div class="oh-dev-metric is-secondary">
+        <span class="v">{{ object.hum|round(0)|int }}</span><span class="u">%</span>
+      </div>
+      {% endif %}
+      {% if object.windSpeed is not none %}
+      <div class="oh-dev-metric is-secondary">
+        <span class="v">{{ object.windSpeed }}</span><span class="u">м/с</span>
+      </div>
+      {% endif %}
+      {% if object.rain %}
+      <div class="oh-dev-metric is-secondary">
+        <span class="v"><i class="fas fa-cloud-rain text-primary"></i></span>
+      </div>
+      {% endif %}
+    </div>
+  {% endblock %}
+properties:
+  temp:
+    type: float
+    history: 7
+    method: onChangeTemp
+    description: Temperature
+    params:
+      icon: fas fa-thermometer-half
+      color: "#FF5722"
+      group: state
+      sort_order: 1
+      unit: "°C"
+  hum:
+    type: float
+    history: 7
+    method: onChangeHum
+    description: Humidity
+    params:
+      icon: fas fa-tint
+      color: "#2196F3"
+      group: state
+      sort_order: 2
+      unit: "%"
+      min: 0
+      max: 100
+  windSpeed:
+    type: float
+    history: 7
+    method: onChangeWind
+    description: Wind speed
+    params:
+      icon: fas fa-wind
+      color: "#607D8B"
+      group: state
+      sort_order: 3
+      unit: "m/s"
+      min: 0
+  rain:
+    type: bool
+    history: 7
+    method: onChangeRain
+    description: Rain
+    params:
+      icon: fas fa-cloud-rain
+      color: "#03A9F4"
+      group: state
+      sort_order: 4
+      default_value: "false"
+methods:
+  onChangeTemp:
+    description: Temperature changed
+    call_parent: -1
+    params:
+      icon: fas fa-thermometer-half
+      color: "#FF5722"
+      group: state
+      sort_order: 1
+      advanced: true
+    code: |
+      self.keepAlive()
+      self.callMethod("pushLinked", {"PROP": "temp", "VALUE": (params or {}).get("NEW_VALUE")}, source=self.name)
+  onChangeHum:
+    description: Humidity changed
+    call_parent: -1
+    params:
+      icon: fas fa-tint
+      color: "#2196F3"
+      group: state
+      sort_order: 2
+      advanced: true
+    code: |
+      self.keepAlive()
+      self.callMethod("pushLinked", {"PROP": "hum", "VALUE": (params or {}).get("NEW_VALUE")}, source=self.name)
+  onChangeWind:
+    description: Wind speed changed
+    call_parent: -1
+    params:
+      icon: fas fa-wind
+      color: "#607D8B"
+      group: state
+      sort_order: 3
+      advanced: true
+    code: |
+      self.keepAlive()
+      new_value = (params or {}).get("NEW_VALUE")
+      self.callMethod("pushLinked", {"PROP": "windSpeed", "VALUE": new_value}, source=self.name)
+  onChangeRain:
+    description: Rain changed
+    call_parent: -1
+    params:
+      icon: fas fa-cloud-rain
+      color: "#03A9F4"
+      group: state
+      sort_order: 4
+      advanced: true
+    code: |
+      self.keepAlive()
+      new_value = (params or {}).get("NEW_VALUE")
+      self.callMethod("pushLinked", {"PROP": "rain", "VALUE": new_value}, source=self.name)

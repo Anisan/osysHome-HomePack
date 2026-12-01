@@ -1,6 +1,6 @@
 name: DarkTime
 class: Mode
-version: 4
+version: 8
 description: Dark hours
 params:
   icon: fas fa-cloud-moon
@@ -28,6 +28,34 @@ template: |
     </button>
   </div>
 properties:
+  devicesOn:
+    type: list
+    history: 0
+    description: Devices for dark start
+    params:
+      icon: fas fa-toggle-on
+      color: "#FFC107"
+      group: devices
+      sort_order: 1
+      editor: true
+      options_source: class
+      options_class: Controllers
+      options_label: description
+      default_value: []
+  devicesOff:
+    type: list
+    history: 0
+    description: Devices for dark end
+    params:
+      icon: fas fa-toggle-off
+      color: "#607D8B"
+      group: devices
+      sort_order: 2
+      editor: true
+      options_source: class
+      options_class: Controllers
+      options_label: description
+      default_value: []
   auto:
     type: bool
     history: 0
@@ -83,6 +111,18 @@ properties:
       group: state
       sort_order: 21
 methods:
+  onInit:
+    description: Object init hook
+    call_parent: -1
+    params:
+      icon: fas fa-play
+      color: "#1A237E"
+      group: system
+      sort_order: 0
+      advanced: true
+      hidden: true
+    code: |
+      self.callMethod("start", source="DarkTime")
   changedAuto:
     description: Auto mode changed
     call_parent: -1
@@ -126,36 +166,29 @@ methods:
     code: |
       new_val = (params or {}).get("NEW_VALUE")
       is_active = bool(new_val)
-      controllers = getObjectsByClass("Controllers", True) or []
-      for ctrl in controllers:
+
+      def _names(raw):
+          if isinstance(raw, (list, tuple)):
+              return [str(x).strip() for x in raw if str(x).strip()]
+          return []
+
+      def _method_for(ctrl):
+          # Curtains: close при темноте / open при окончании; иначе turnOn/turnOff
+          parents = getattr(ctrl, "parents", None) or []
+          if "Curtains" in parents:
+              return "close" if is_active else "open"
+          return "turnOn" if is_active else "turnOff"
+
+      prop = "devicesOn" if is_active else "devicesOff"
+      for name in _names(getattr(self, prop, None)):
           try:
-              if getattr(ctrl, "disabled", False):
+              ctrl = getObject(name)
+              if ctrl is None or getattr(ctrl, "disabled", False):
                   continue
-              # Шторы: закрыть при темноте, открыть на рассвете
-              if getattr(ctrl, "closeOnDarkTime", False) or getattr(ctrl, "openOnDarkTimeOff", False):
-                  if is_active and getattr(ctrl, "closeOnDarkTime", False):
-                      ctrl.callMethod("turnOff", source="DarkTime")
-                  elif (not is_active) and getattr(ctrl, "openOnDarkTimeOff", False):
-                      ctrl.callMethod("turnOn", source="DarkTime")
-                  continue
-              if is_active:
-                  if getattr(ctrl, "turnOnOnDarkTime", False):
-                      ctrl.callMethod("turnOn", source="DarkTime")
-              else:
-                  if getattr(ctrl, "turnOffOnDarkTimeOff", False):
-                      ctrl.callMethod("turnOff", source="DarkTime")
+              method_name = _method_for(ctrl)
+              ctrl.callMethod(method_name, source="DarkTime")
           except Exception as ex:
-              logger.warning("DarkTime: контроллер '%s': %s", getattr(ctrl, "name", "?"), ex)
-      if not getattr(self, "notifyOnChange", True):
-          return
-      from app import safe_translate as _
-      title = self.description or self.name
-      detail = str(title)
-      if is_active:
-          msg = _("Mode on: {detail}").replace("{detail}", detail)
-      else:
-          msg = _("Mode off: {detail}").replace("{detail}", detail)
-      say(msg, 1)
+              logger.warning("DarkTime: '%s': %s", name, ex)
   start:
     description: Start dark hours scheduler
     call_parent: -1

@@ -1,7 +1,7 @@
 name: Climat
 title: Climate sensor
 parent: Sensors
-version: 8
+version: 10
 device_profile: climat
 description: Climate sensor
 params:

@@ -1,0 +1,331 @@
+name: Group
+title: Device group
+parent: Controllers
+version: 7
+device_profile: group
+description: Device group
+params:
+  icon: fas fa-layer-group
+  color: "#9C27B0"
+  group: controllers
+  sort_order: 15
+template: |
+  {% extends "Controllers" %}
+  {% block card_class %}{% if object.status == 1 %} is-on{% if object.partial == 1 %} is-partial{% endif %}{% endif %}{% endblock %}
+  {% block object_icon %}<i class="fas fa-layer-group {% if object.partial == 1 %}text-info{% elif object.status == 1 %}text-primary{% else %}text-muted{% endif %}"></i>{% endblock %}
+  {% block object_status %}
+    {% if object.partial == 1 %}Частично{% elif object.status == 1 %}Вкл{% else %}Выкл{% endif %}
+  {% endblock %}
+  {% block object_ext %}
+    {% if object.canLevel == 1 or object.canColor == 1 %}
+    <div class="d-flex align-items-center gap-2 mb-2">
+      {% if object.canColor == 1 %}
+      <input type="color"
+             class="form-control form-control-color"
+             style="width:2.2rem;height:2.2rem;padding:.15rem"
+             value="{{ object.color if object.color else '#ffffff' }}"
+             title="Общий цвет (RGB)"
+             onchange="event.stopPropagation(); setProperty('{{ object.name }}.color', this.value)">
+      {% endif %}
+      {% if object.canLevel == 1 %}
+      <i class="fas fa-sun text-warning"></i>
+      <input type="range"
+             class="oh-dev-range form-range"
+             min="0"
+             max="100"
+             value="{{ object.level if object.level is not none else 100 }}"
+             title="Общая яркость"
+             onchange="event.stopPropagation(); setProperty('{{ object.name }}.level', this.value)">
+      <span class="small text-muted" style="min-width:2.5rem;text-align:right">{{ object.level if object.level is not none else 100 }}%</span>
+      {% endif %}
+    </div>
+    {% endif %}
+  {% endblock %}
+properties:
+  members:
+    type: list
+    history: 0
+    method: changeMembers
+    description: Group members
+    params:
+      icon: fas fa-layer-group
+      color: "#9C27B0"
+      group: devices
+      sort_order: 10
+      editor: true
+      options_source: class
+      options_class: Controllers
+      options_label: description
+      default_value: []
+  syncMode:
+    type: enum
+    history: 0
+    description: Group sync mode
+    params:
+      icon: fas fa-sync
+      color: "#607D8B"
+      group: devices
+      sort_order: 11
+      editor: true
+      enum_values:
+        independent: "Independent (group status as aggregate)"
+        master: "Sync: any member toggles the whole group"
+      default_value: independent
+  canLevel:
+    type: int
+    history: 0
+    description: Group can control brightness
+    params:
+      icon: fas fa-sun
+      color: "#FFC107"
+      group: system
+      sort_order: 91
+      hidden: true
+      default_value: "0"
+  canColor:
+    type: int
+    history: 0
+    description: Group can control color
+    params:
+      icon: fas fa-palette
+      color: "#E91E63"
+      group: system
+      sort_order: 92
+      hidden: true
+      default_value: "0"
+  partial:
+    type: int
+    history: 0
+    description: Partial group state
+    params:
+      icon: fas fa-adjust
+      color: "#03A9F4"
+      group: system
+      sort_order: 93
+      hidden: true
+      default_value: "0"
+  level:
+    type: int
+    history: 0
+    method: changeLevel
+    description: Group brightness level
+    params:
+      icon: fas fa-sun
+      color: "#FFC107"
+      group: state
+      sort_order: 2
+      min: 0
+      max: 100
+      unit: "%"
+      default_value: "100"
+  color:
+    type: str
+    history: 0
+    method: changeColor
+    description: Group color
+    params:
+      icon: fas fa-palette
+      color: "#E91E63"
+      group: state
+      sort_order: 3
+      default_value: "#ffffff"
+methods:
+  # turnOn / turnOff / switch — наследуем Controllers (не дублировать:
+  # call_parent:-1 ДОБАВЛЯЕТ код к родителю, и switch срабатывает дважды).
+  changeMembers:
+    description: Update member group links and capabilities
+    call_parent: -1
+    params:
+      icon: fas fa-layer-group
+      color: "#9C27B0"
+      group: devices
+      sort_order: 10
+      advanced: true
+    code: |
+      p = params or {}
+      old_raw = p.get("OLD_VALUE")
+      new_raw = p.get("NEW_VALUE", getattr(self, "members", None))
+      old_devs = [str(x).strip() for x in old_raw] if isinstance(old_raw, (list, tuple)) else []
+      new_devs = [str(x).strip() for x in new_raw] if isinstance(new_raw, (list, tuple)) else []
+      # Снять группу у удалённых участников
+      for dev in old_devs:
+          if not dev or dev == self.name or dev in new_devs:
+              continue
+          try:
+              groups = getProperty(dev + ".groups")
+              if not groups:
+                  continue
+              groups = list(groups) if isinstance(groups, (list, tuple)) else []
+              if self.name in groups:
+                  groups.remove(self.name)
+                  setProperty(dev + ".groups", groups, self.name)
+          except Exception as ex:
+              logger.warning("Group.changeMembers unlink '%s': %s", dev, ex)
+      # Повесить группу на новых участников + capabilities
+      can_level = 0
+      can_color = 0
+      for dev in new_devs:
+          if not dev or dev == self.name:
+              continue
+          try:
+              groups = getProperty(dev + ".groups")
+              if not groups:
+                  groups = []
+              groups = list(groups) if isinstance(groups, (list, tuple)) else []
+              if self.name not in groups:
+                  groups.append(self.name)
+                  setProperty(dev + ".groups", groups, self.name)
+              obj = getObject(dev)
+              if obj is None:
+                  continue
+              props = getattr(obj, "properties", None) or {}
+              if "level" in props or "brightness" in props:
+                  can_level = 1
+              if "color" in props:
+                  can_color = 1
+          except Exception as ex:
+              logger.warning("Group.changeMembers link '%s': %s", dev, ex)
+      self.updateProperty("canLevel", can_level, source=self.name)
+      self.updateProperty("canColor", can_color, source=self.name)
+      self.callMethod("checkStatus", source=self.name)
+  checkStatus:
+    description: Aggregate status from members
+    call_parent: -1
+    params:
+      icon: fas fa-check-double
+      color: "#607D8B"
+      group: state
+      sort_order: 20
+      advanced: true
+    code: |
+      raw = getattr(self, "members", None)
+      names = [str(x).strip() for x in raw] if isinstance(raw, (list, tuple)) else []
+      names = [n for n in names if n and n != self.name]
+      # Режим master: сначала выровнять остальных под origin, потом агрегировать
+      mode = str(getattr(self, "syncMode", None) or "independent")
+      if mode == "master" and names:
+          parts = str(source or "").split(" -> ")
+          origin = None
+          for dev in names:
+              if dev in parts:
+                  origin = dev
+                  break
+          if origin is not None:
+              try:
+                  target = getProperty(origin + ".status")
+                  if target is not None:
+                      for dev in names:
+                          try:
+                              if getProperty(dev + ".status") != target:
+                                  setProperty(dev + ".status", target, self.name)
+                          except Exception as ex:
+                              logger.warning("Group.checkStatus sync '%s': %s", dev, ex)
+              except Exception as ex:
+                  logger.warning("Group.checkStatus master origin '%s': %s", origin, ex)
+      on_count = 0
+      off_count = 0
+      for name in names:
+          try:
+              obj = getObject(name)
+              if obj is None or getattr(obj, "disabled", False):
+                  continue
+              st = int(getProperty(name + ".status") or 0)
+              if st == 1:
+                  on_count += 1
+              else:
+                  off_count += 1
+          except Exception as ex:
+              logger.warning("Group.checkStatus '%s': %s", name, ex)
+      status = 1 if on_count > 0 else 0
+      partial = 1 if on_count > 0 and off_count > 0 else 0
+      self.updateProperty("status", status, source=source)
+      self.updateProperty("partial", partial, source=self.name)
+  changedStatus:
+    description: Propagate group status to members
+    # -1: после Controllers.changedStatus (keepAlive + notify групп)
+    call_parent: -1
+    params:
+      icon: fas fa-bell
+      color: "#00991F"
+      group: state
+      sort_order: 4
+      advanced: true
+    code: |
+      raw = getattr(self, "members", None)
+      names = [str(x).strip() for x in raw] if isinstance(raw, (list, tuple)) else []
+      names = [n for n in names if n and n != self.name]
+      parts = str(source or "").split(" -> ")
+      # Статус обновлён от участника — не раздавать по всей группе
+      origin_dev = None
+      for dev in names:
+          if dev in parts:
+              origin_dev = dev
+              break
+      if origin_dev is not None:
+          return
+      # UI / сценарий / метод группы — применяем ко всем участникам
+      for dev in names:
+          try:
+              obj = getObject(dev)
+              if obj is None or getattr(obj, "disabled", False):
+                  continue
+              setProperty(dev + ".status", self.status, self.name)
+          except Exception as ex:
+              logger.warning("Group.changedStatus '%s': %s", dev, ex)
+      # После раздачи уточняем partial (все должны совпасть)
+      self.updateProperty("partial", 0, source=self.name)
+  changeLevel:
+    description: Propagate brightness to members
+    call_parent: -1
+    params:
+      icon: fas fa-sun
+      color: "#FFC107"
+      group: state
+      sort_order: 4
+      advanced: true
+    code: |
+      try:
+          level = int((params or {}).get("NEW_VALUE", getattr(self, "level", 100)) or 100)
+      except Exception:
+          level = 100
+      raw = getattr(self, "members", None)
+      names = [str(x).strip() for x in raw] if isinstance(raw, (list, tuple)) else []
+      for name in names:
+          if name == self.name:
+              continue
+          try:
+              obj = getObject(name)
+              if obj is None or getattr(obj, "disabled", False):
+                  continue
+              # Dimmer.level / RGB.brightness — у Relay/Socket просто игнор
+              if "level" in (getattr(obj, "properties", None) or {}):
+                  setProperty(name + ".level", level, source=self.name)
+              elif "brightness" in (getattr(obj, "properties", None) or {}):
+                  setProperty(name + ".brightness", level, source=self.name)
+          except Exception as ex:
+              logger.warning("Group.changeLevel '%s': %s", name, ex)
+  changeColor:
+    description: Propagate color to members
+    call_parent: -1
+    params:
+      icon: fas fa-palette
+      color: "#E91E63"
+      group: state
+      sort_order: 5
+      advanced: true
+    code: |
+      color = str((params or {}).get("NEW_VALUE", getattr(self, "color", "#ffffff")) or "#ffffff")
+      raw = getattr(self, "members", None)
+      names = [str(x).strip() for x in raw] if isinstance(raw, (list, tuple)) else []
+      for name in names:
+          if name == self.name:
+              continue
+          try:
+              obj = getObject(name)
+              if obj is None or getattr(obj, "disabled", False):
+                  continue
+              props = getattr(obj, "properties", None) or {}
+              if "color" in props:
+                  setProperty(name + ".color", color, source=self.name)
+          except Exception as ex:
+              logger.warning("Group.changeColor '%s': %s", name, ex)

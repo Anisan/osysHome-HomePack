@@ -1,7 +1,7 @@
 name: Curtains
 title: Curtains
 parent: Controllers
-version: 3
+version: 7
 device_profile: curtains
 description: Curtains
 params:
@@ -16,16 +16,47 @@ template: |
     {% if object.status == 1 %}Открыты{% else %}Закрыты{% endif %}{% if object.position is not none %} · {{ object.position }}%{% endif %}
   {% endblock %}
   {% block object_ext %}
-    <div class="d-flex align-items-center gap-2">
+    {% set _status = object.properties.get('status') if object.properties else none %}
+    {% set _pos = object.properties.get('position') if object.properties else none %}
+    {% set _tilt = object.properties.get('tilt') if object.properties else none %}
+    {% set _has_move = (_status and _status.linked) or (_pos and _pos.linked) %}
+    {% if _has_move %}
+    <div class="d-flex align-items-center gap-2 mb-2">
+      <button type="button" class="btn btn-sm btn-outline-secondary" onclick="event.stopPropagation(); callMethod('{{ object.name }}.open')" title="Открыть">
+        <i class="fas fa-arrow-up"></i>
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" onclick="event.stopPropagation(); callMethod('{{ object.name }}.stop')" title="Стоп">
+        <i class="fas fa-stop"></i>
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" onclick="event.stopPropagation(); callMethod('{{ object.name }}.close')" title="Закрыть">
+        <i class="fas fa-arrow-down"></i>
+      </button>
+    </div>
+    {% endif %}
+    {% if _pos and _pos.linked %}
+    <div class="d-flex align-items-center gap-2 mb-2">
       <i class="fas fa-arrows-alt-h text-muted"></i>
       <input type="range"
              class="oh-dev-range form-range"
              min="0"
              max="100"
              value="{{ object.position if object.position is not none else 0 }}"
-             onchange="setProperty('{{ object.name }}.position', this.value)">
+             onchange="event.stopPropagation(); setProperty('{{ object.name }}.position', this.value)">
       <span class="small text-muted" style="min-width:2.5rem;text-align:right">{{ object.position if object.position is not none else 0 }}%</span>
     </div>
+    {% endif %}
+    {% if _tilt and _tilt.linked %}
+    <div class="d-flex align-items-center gap-2">
+      <i class="fas fa-sliders-h text-muted" title="Наклон"></i>
+      <input type="range"
+             class="oh-dev-range form-range"
+             min="0"
+             max="100"
+             value="{{ object.tilt if object.tilt is not none else 0 }}"
+             onchange="event.stopPropagation(); setProperty('{{ object.name }}.tilt', this.value)">
+      <span class="small text-muted" style="min-width:2.5rem;text-align:right">{{ object.tilt if object.tilt is not none else 0 }}%</span>
+    </div>
+    {% endif %}
   {% endblock %}
 properties:
   position:
@@ -40,26 +71,172 @@ properties:
       min: 0
       max: 100
       unit: "%"
-  closeOnDarkTime:
+  tilt:
+    type: int
+    history: 0
+    description: Tilt
+    params:
+      icon: fas fa-sliders-h
+      color: "#795548"
+      group: state
+      sort_order: 3
+      min: 0
+      max: 100
+      unit: "%"
+      default_value: "0"
+  weatherLink:
+    type: enum
+    history: 0
+    method: changeWeatherLink
+    description: Weather sensor
+    params:
+      icon: fas fa-cloud-sun-rain
+      color: "#03A9F4"
+      group: settings
+      sort_order: 20
+      editor: true
+      options_source: class
+      options_class: Weather
+      options_label: description
+  closeOnWind:
     type: bool
     history: 0
-    description: Close when DarkTime turns on
+    description: Close on strong wind
     params:
-      icon: fas fa-cloud-moon
-      color: "#1A237E"
-      group: modes
-      sort_order: 55
-      default_value: "false"
+      icon: fas fa-wind
+      color: "#607D8B"
+      group: settings
+      sort_order: 21
+      default_value: "true"
       editor: true
-  openOnDarkTimeOff:
+  windThreshold:
+    type: float
+    history: 0
+    description: Wind speed threshold
+    params:
+      icon: fas fa-tachometer-alt
+      color: "#607D8B"
+      group: settings
+      sort_order: 22
+      default_value: "10"
+      unit: "m/s"
+      editor: true
+  closeOnRain:
     type: bool
     history: 0
-    description: Open when DarkTime turns off
+    description: Close on rain
     params:
-      icon: fas fa-sun
-      color: "#FFC107"
-      group: modes
-      sort_order: 56
-      default_value: "false"
+      icon: fas fa-cloud-rain
+      color: "#03A9F4"
+      group: settings
+      sort_order: 23
+      default_value: "true"
       editor: true
-methods: {}
+  _weatherTrig:
+    type: float
+    history: 0
+    method: onWeatherTrig
+    description: Weather feed trigger
+    params:
+      icon: fas fa-bolt
+      color: "#607D8B"
+      group: system
+      sort_order: 99
+      hidden: true
+methods:
+  open:
+    description: Open curtains
+    call_parent: -1
+    params:
+      icon: fas fa-arrow-up
+      color: "#4CAF50"
+      group: control
+      sort_order: 10
+    code: |
+      self.setProperty("position", 100, source)
+      self.setProperty("status", 1, source)
+  close:
+    description: Close curtains
+    call_parent: -1
+    params:
+      icon: fas fa-arrow-down
+      color: "#795548"
+      group: control
+      sort_order: 11
+    code: |
+      self.setProperty("position", 0, source)
+      self.setProperty("status", 0, source)
+  stop:
+    description: Stop curtains
+    call_parent: -1
+    params:
+      icon: fas fa-stop
+      color: "#607D8B"
+      group: control
+      sort_order: 12
+    code: |
+      self.keepAlive()
+  changeWeatherLink:
+    description: Weather sensor link changed
+    call_parent: -1
+    params:
+      icon: fas fa-cloud-sun-rain
+      color: "#03A9F4"
+      group: settings
+      sort_order: 20
+      advanced: true
+    code: |
+      p = params or {}
+      old_w = str(p.get("OLD_VALUE") or "").strip()
+      new_w = str(p.get("NEW_VALUE") or "").strip()
+      target = self.name + "._weatherTrig"
+      for prop in ("windSpeed", "rain"):
+          if old_w and old_w != new_w:
+              callMethod(old_w + ".removeLinkTarget", {"PROP": prop, "TARGET": target}, source=self.name)
+          if new_w:
+              callMethod(new_w + ".addLinkTarget", {"PROP": prop, "TARGET": target}, source=self.name)
+      self.callMethod("onWeatherAlert", source=source or self.name)
+  onWeatherTrig:
+    description: Linked weather feed changed
+    call_parent: -1
+    params:
+      icon: fas fa-bolt
+      color: "#607D8B"
+      group: system
+      sort_order: 99
+      advanced: true
+      hidden: true
+    code: |
+      self.callMethod("onWeatherAlert", source=source or self.name)
+  onWeatherAlert:
+    description: React to weather alert
+    call_parent: -1
+    params:
+      icon: fas fa-cloud-sun-rain
+      color: "#03A9F4"
+      group: state
+      sort_order: 20
+      advanced: true
+    code: |
+      link = str(getattr(self, "weatherLink", None) or "").strip()
+      if not link:
+          return
+      weather = getObject(link)
+      if weather is None:
+          return
+      should_close = False
+      if getattr(self, "closeOnRain", True) and bool(getattr(weather, "rain", False)):
+          should_close = True
+      if getattr(self, "closeOnWind", True):
+          try:
+              wind = float(getattr(weather, "windSpeed", 0) or 0)
+          except Exception:
+              wind = 0.0
+          try:
+              thr = float(getattr(self, "windThreshold", 10) or 10)
+          except Exception:
+              thr = 10.0
+          if wind >= thr:
+              should_close = True
+      if should_close:
+          self.callMethod("close", source=source or link)

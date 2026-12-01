@@ -1,4 +1,4 @@
-{% extends "layouts/module_admin.html" %}
+{% extends layout|default('layouts/module_admin.html') %}
 
 {% block breadcrumb %}
 <li class="breadcrumb-item"><a href="/admin/HomePack">{{ _('HomePack') }}</a></li>
@@ -167,20 +167,40 @@
        role="tabpanel"
        aria-labelledby="tab-devices-btn"
        tabindex="0">
-    <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
-      <div class="text-muted small">{{ ts('Created devices') }}</div>
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-3 flex-wrap">
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <label class="small text-muted mb-0" for="devicesGroupBy">{{ ts('Group by') }}</label>
+        <select id="devicesGroupBy" class="form-select form-select-sm" style="width: auto; min-width: 8rem;">
+          <option value="room">{{ ts('Room') }}</option>
+          <option value="type">{{ ts('Type') }}</option>
+          <option value="none">{{ ts('No grouping') }}</option>
+        </select>
+        <label class="small text-muted mb-0" for="devicesSortBy">{{ ts('Sort by') }}</label>
+        <select id="devicesSortBy" class="form-select form-select-sm" style="width: auto; min-width: 8rem;">
+          <option value="title">{{ ts('Title') }}</option>
+          <option value="name">{{ ts('Object name') }}</option>
+          <option value="type">{{ ts('Type') }}</option>
+          <option value="room">{{ ts('Room') }}</option>
+        </select>
+      </div>
+      {% if can_manage|default(true) %}
       <button type="button"
               class="btn btn-sm btn-success"
               data-bs-toggle="modal"
               data-bs-target="#addDeviceModal">
         <i class="fas fa-plus me-1"></i>{{ ts('Add device') }}
       </button>
+      {% endif %}
     </div>
 
+    <div id="devicesList"
+         data-empty-text="{{ ts('No devices created yet.') }}"
+         data-without-room="{{ ts('Without room') }}"
+         data-without-type="{{ ts('Without type') }}">
     {% if devices_by_room %}
       {% for group in devices_by_room %}
       {% set collapse_id = 'devices-room-' ~ (group.room_name or 'unassigned') ~ '-' ~ loop.index %}
-      <div class="devices-room-group" data-room-key="{{ group.room_name or 'unassigned' }}">
+      <div class="devices-room-group" data-group-key="{{ group.room_name or 'unassigned' }}">
         <button type="button"
                 class="devices-room-toggle"
                 data-bs-toggle="collapse"
@@ -195,8 +215,15 @@
         <div class="collapse show" id="{{ collapse_id }}">
           <div class="row g-3">
             {% for dev in group.devices %}
-            <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
+            <div class="col-12 col-sm-6 col-lg-4 col-xl-3"
+                 data-device-card
+                 data-name="{{ dev.name }}"
+                 data-description="{{ dev.description }}"
+                 data-room-name="{{ dev.room_name }}"
+                 data-room-label="{{ dev.room_label }}"
+                 data-type-label="{{ dev.type_label }}">
               <div class="devices-entity-row h-100">
+                {% if can_manage|default(true) %}
                 <div class="devices-entity-actions">
                   <a href="/admin/HomePack?view=editor&object={{ dev.name|urlencode }}"
                      class="btn btn-outline-primary"
@@ -215,6 +242,7 @@
                     <i class="fas fa-trash"></i>
                   </button>
                 </div>
+                {% endif %}
                 <div class="devices-entity-widget" id="obj:{{ dev.name }}">
                   {% if dev.widget_html %}
                     {{ dev.widget_html|safe }}
@@ -238,8 +266,9 @@
       </div>
       {% endfor %}
     {% else %}
-    <div class="text-muted small">{{ ts('No devices created yet.') }}</div>
+    <div class="text-muted small devices-empty">{{ ts('No devices created yet.') }}</div>
     {% endif %}
+    </div>
   </div>
 
   <!-- Комнаты -->
@@ -250,12 +279,14 @@
        tabindex="0">
     <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
       <div class="text-muted small">{{ ts('Rooms') }}</div>
+      {% if can_manage|default(true) %}
       <button type="button"
               class="btn btn-sm btn-primary"
               data-bs-toggle="modal"
               data-bs-target="#addRoomModal">
         <i class="fas fa-plus me-1"></i>{{ ts('Add room') }}
       </button>
+      {% endif %}
     </div>
 
     {% if rooms %}
@@ -263,6 +294,7 @@
       {% for room in rooms %}
       <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
         <div class="devices-entity-row h-100">
+          {% if can_manage|default(true) %}
           <div class="devices-entity-actions">
             <a href="/admin/HomePack?view=editor&object={{ room.name|urlencode }}"
                class="btn btn-outline-primary"
@@ -281,6 +313,7 @@
               <i class="fas fa-trash"></i>
             </button>
           </div>
+          {% endif %}
           <div class="devices-entity-widget" id="obj:{{ room.name }}">
             {% if room.widget_html %}
               {{ room.widget_html|safe }}
@@ -311,12 +344,14 @@
        tabindex="0">
     <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
       <div class="text-muted small">{{ ts('Modes') }}</div>
+      {% if can_manage|default(true) %}
       <button type="button"
               class="btn btn-sm btn-outline-primary"
               data-bs-toggle="modal"
               data-bs-target="#addModeModal">
         <i class="fas fa-plus me-1"></i>{{ ts('Add mode') }}
       </button>
+      {% endif %}
     </div>
 
     {% if modes %}
@@ -324,6 +359,7 @@
       {% for mode in modes %}
       <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
         <div class="devices-entity-row h-100">
+          {% if can_manage|default(true) %}
           <div class="devices-entity-actions">
             <a href="/admin/HomePack?view=editor&object={{ mode.name|urlencode }}"
                class="btn btn-outline-primary"
@@ -342,6 +378,7 @@
               <i class="fas fa-trash"></i>
             </button>
           </div>
+          {% endif %}
           <div class="devices-entity-widget" id="obj:{{ mode.name }}">
             {% if mode.widget_html %}
               {{ mode.widget_html|safe }}
@@ -367,6 +404,7 @@
   </div>
 </div>
 
+{% if can_manage|default(true) %}
 <form method="POST" action="/admin/HomePack" id="devicesDeleteForm" class="d-none">
   <input type="hidden" name="action" value="delete_object">
   <input type="hidden" name="object_name" id="devicesDeleteObjectName" value="">
@@ -582,11 +620,13 @@
     </form>
   </div>
 </div>
+{% endif %}
 {% endblock %}
 
 {% block javascripts %}
 {{ super() }}
 <script>
+  {% if can_manage|default(true) %}
   window.DevicesAdminI18n = {
     deleteObject: {{ ts('Delete object?')|tojson }}
   };
@@ -643,6 +683,184 @@
       if (modalEl && typeof bootstrap !== 'undefined') {
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
       }
+    }
+  })();
+  {% endif %}
+
+  (function () {
+    const listEl = document.getElementById('devicesList');
+    const groupSelect = document.getElementById('devicesGroupBy');
+    const sortSelect = document.getElementById('devicesSortBy');
+    if (!listEl || !groupSelect || !sortSelect) return;
+
+    const STORAGE_GROUP = 'homepack.devices.groupBy';
+    const STORAGE_SORT = 'homepack.devices.sortBy';
+    const DEFAULT_GROUP = 'room';
+    const DEFAULT_SORT = 'title';
+    const GROUP_VALUES = { room: 1, type: 1, none: 1 };
+    const SORT_VALUES = { title: 1, name: 1, type: 1, room: 1 };
+
+    const withoutRoom = listEl.getAttribute('data-without-room') || 'Without room';
+    const withoutType = listEl.getAttribute('data-without-type') || 'Without type';
+    const emptyText = listEl.getAttribute('data-empty-text') || 'No devices created yet.';
+
+    function readPref(key, fallback, allowed) {
+      try {
+        const value = localStorage.getItem(key) || '';
+        if (allowed[value]) return value;
+      } catch (e) { /* ignore */ }
+      return fallback;
+    }
+
+    function writePref(key, value) {
+      try {
+        localStorage.setItem(key, value);
+      } catch (e) { /* ignore */ }
+    }
+
+    function cardMeta(card) {
+      return {
+        el: card,
+        name: (card.getAttribute('data-name') || '').trim(),
+        description: (card.getAttribute('data-description') || '').trim(),
+        roomName: (card.getAttribute('data-room-name') || '').trim(),
+        roomLabel: (card.getAttribute('data-room-label') || '').trim(),
+        typeLabel: (card.getAttribute('data-type-label') || '').trim(),
+      };
+    }
+
+    function sortKey(meta, sortBy) {
+      if (sortBy === 'name') return meta.name.toLowerCase();
+      if (sortBy === 'type') return meta.typeLabel.toLowerCase();
+      if (sortBy === 'room') return (meta.roomLabel || meta.roomName || '').toLowerCase();
+      return (meta.description || meta.name).toLowerCase();
+    }
+
+    function compareMeta(a, b, sortBy) {
+      const ka = sortKey(a, sortBy);
+      const kb = sortKey(b, sortBy);
+      if (ka < kb) return -1;
+      if (ka > kb) return 1;
+      return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    }
+
+    function groupInfo(meta, groupBy) {
+      if (groupBy === 'type') {
+        const key = meta.typeLabel || '__without_type__';
+        return {
+          key: key,
+          label: meta.typeLabel || withoutType,
+          icon: 'fas fa-microchip text-secondary',
+        };
+      }
+      const key = meta.roomName || '__without_room__';
+      return {
+        key: key,
+        label: meta.roomLabel || withoutRoom,
+        icon: 'fas fa-door-open text-secondary',
+      };
+    }
+
+    function safeId(prefix, key, index) {
+      const slug = String(key || 'x').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'x';
+      return prefix + '-' + slug + '-' + index;
+    }
+
+    function rebuild() {
+      const groupBy = groupSelect.value;
+      const sortBy = sortSelect.value;
+      writePref(STORAGE_GROUP, groupBy);
+      writePref(STORAGE_SORT, sortBy);
+
+      const cards = Array.prototype.slice.call(listEl.querySelectorAll('[data-device-card]'));
+      const stash = document.createDocumentFragment();
+      cards.forEach(function (card) { stash.appendChild(card); });
+      listEl.innerHTML = '';
+
+      if (!cards.length) {
+        const empty = document.createElement('div');
+        empty.className = 'text-muted small devices-empty';
+        empty.textContent = emptyText;
+        listEl.appendChild(empty);
+        return;
+      }
+
+      const metas = cards.map(cardMeta);
+      metas.sort(function (a, b) { return compareMeta(a, b, sortBy); });
+
+      if (groupBy === 'none') {
+        const row = document.createElement('div');
+        row.className = 'row g-3';
+        metas.forEach(function (meta) {
+          row.appendChild(meta.el);
+        });
+        listEl.appendChild(row);
+        return;
+      }
+
+      const buckets = {};
+      metas.forEach(function (meta) {
+        const info = groupInfo(meta, groupBy);
+        if (!buckets[info.key]) {
+          buckets[info.key] = { info: info, devices: [] };
+        }
+        buckets[info.key].devices.push(meta);
+      });
+
+      const order = Object.keys(buckets).sort(function (a, b) {
+        const aEmpty = a.indexOf('__without_') === 0 ? 1 : 0;
+        const bEmpty = b.indexOf('__without_') === 0 ? 1 : 0;
+        if (aEmpty !== bEmpty) return aEmpty - bEmpty;
+        return buckets[a].info.label.toLowerCase().localeCompare(
+          buckets[b].info.label.toLowerCase()
+        );
+      });
+
+      order.forEach(function (key, index) {
+        const bucket = buckets[key];
+        const collapseId = safeId('devices-group', key, index + 1);
+        const group = document.createElement('div');
+        group.className = 'devices-room-group';
+        group.setAttribute('data-group-key', key);
+
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'devices-room-toggle';
+        toggle.setAttribute('data-bs-toggle', 'collapse');
+        toggle.setAttribute('data-bs-target', '#' + collapseId);
+        toggle.setAttribute('aria-expanded', 'true');
+        toggle.setAttribute('aria-controls', collapseId);
+        toggle.innerHTML =
+          '<i class="fas fa-chevron-down devices-room-chevron" aria-hidden="true"></i>' +
+          '<i class="' + bucket.info.icon + '" aria-hidden="true"></i>' +
+          '<span class="fw-semibold"></span>' +
+          '<span class="badge bg-secondary"></span>';
+        toggle.querySelector('.fw-semibold').textContent = bucket.info.label;
+        toggle.querySelector('.badge').textContent = String(bucket.devices.length);
+
+        const collapse = document.createElement('div');
+        collapse.className = 'collapse show';
+        collapse.id = collapseId;
+
+        const row = document.createElement('div');
+        row.className = 'row g-3';
+        bucket.devices.forEach(function (meta) {
+          row.appendChild(meta.el);
+        });
+        collapse.appendChild(row);
+        group.appendChild(toggle);
+        group.appendChild(collapse);
+        listEl.appendChild(group);
+      });
+    }
+
+    groupSelect.value = readPref(STORAGE_GROUP, DEFAULT_GROUP, GROUP_VALUES);
+    sortSelect.value = readPref(STORAGE_SORT, DEFAULT_SORT, SORT_VALUES);
+    groupSelect.addEventListener('change', rebuild);
+    sortSelect.addEventListener('change', rebuild);
+
+    if (groupSelect.value !== DEFAULT_GROUP || sortSelect.value !== DEFAULT_SORT) {
+      rebuild();
     }
   })();
 </script>

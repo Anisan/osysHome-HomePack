@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from flask import redirect, request
+from app.authentication.handlers import handle_user_required
 from app.core.main.BasePlugin import BasePlugin
-from plugins.HomePack.services.i18n import register_plugin_translations
 
 
 class HomePack(BasePlugin):
@@ -15,30 +15,15 @@ class HomePack(BasePlugin):
         self.description = "Home blueprint: device profiles, rooms and modes"
         self.category = "Devices"
         self.author = "Eraser"
-        self.version = "0.41"
-        self.actions = []
-        register_plugin_translations(app)
+        self.version = "0.58"
+        self.actions = ["page"]
 
     def initialization(self):
         """Создаёт или обновляет дерево стандартных классов по YAML-профилям."""
         from plugins.HomePack.services.profiles import ensure_profiles
 
         with self._app.app_context():
-            register_plugin_translations(self._app)
             ensure_profiles(logger=self.logger)
-            self._start_dark_time()
-
-    def _start_dark_time(self):
-        """Запускает авто-режим DarkTime после загрузки профилей."""
-        try:
-            from app.core.lib.object import getObject
-
-            obj = getObject("DarkTime")
-            if obj is None:
-                return
-            obj.callMethod("start", source="HomePack")
-        except Exception as ex:
-            self.logger.warning("DarkTime: автозапуск не удался: %s", ex)
 
     def admin(self, request):
         """Отображает список HomePack или страницу редактора объекта."""
@@ -47,7 +32,7 @@ class HomePack(BasePlugin):
             build_editor_context,
             save_object_editor,
         )
-        from plugins.HomePack.services.i18n import get_system_language
+        from app import get_current_language
 
         view = (request.args.get("view") or "").strip()
         object_name = (request.args.get("object") or request.form.get("object_name") or "").strip()
@@ -59,7 +44,7 @@ class HomePack(BasePlugin):
                 ok, msg = save_object_editor(
                     request.form.get("object_name", object_name),
                     request.form,
-                    lang=get_system_language(),
+                    lang=get_current_language(),
                     files=request.files,
                 )
                 message = msg
@@ -77,4 +62,29 @@ class HomePack(BasePlugin):
             return self.render("object_editor.html", context)
 
         context = build_admin_context(request, logger=self.logger)
+        return self.render("devices.html", context)
+
+    def route_page(self):
+        @self.blueprint.route("/page/" + self.name, methods=["GET", "POST"])
+        @handle_user_required
+        def module_page():
+            return self.page(request)
+
+    def page(self, request):
+        """Пользовательская страница устройств без CRUD (для home_page)."""
+        from flask_login import current_user
+        from plugins.HomePack.services.devices import build_admin_context
+
+        context = build_admin_context(
+            request,
+            logger=self.logger,
+            allow_mutations=False,
+        )
+        context["layout"] = "devices_page_layout.html"
+        context["can_manage"] = False
+        home_page = (getattr(current_user, "home_page", None) or "").strip()
+        page_path = f"/page/{self.name}"
+        context["is_home_page"] = bool(
+            home_page == page_path or home_page.startswith(page_path + "?")
+        )
         return self.render("devices.html", context)

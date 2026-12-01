@@ -1,7 +1,7 @@
 name: Siren
 title: Siren
 parent: Controllers
-version: 1
+version: 2
 device_profile: siren
 description: Siren
 params:
@@ -13,16 +13,5 @@ template: |
   {% extends "Controllers" %}
   {% block object_icon %}<i class="fas fa-bullhorn {% if object.status == 1 %}text-danger{% else %}text-muted{% endif %}"></i>{% endblock %}
   {% block object_status %}{% if object.status == 1 %}Сирена{% else %}Тихо{% endif %}{% endblock %}
-properties:
-  soundOnAlarm:
-    type: bool
-    history: 0
-    description: Sound on alarm trigger
-    params:
-      icon: fas fa-shield-alt
-      color: "#F44336"
-      group: modes
-      sort_order: 50
-      default_value: "true"
-      editor: true
+properties: {}
 methods: {}

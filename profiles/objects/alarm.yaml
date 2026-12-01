@@ -1,6 +1,6 @@
 name: Alarm
 class: Mode
-version: 3
+version: 4
 description: Alarm
 params:
   icon: fas fa-shield-alt
@@ -39,6 +39,20 @@ properties:
       group: state
       sort_order: 2
       default_value: "false"
+  sirens:
+    type: list
+    history: 0
+    description: Sirens for alarm
+    params:
+      icon: fas fa-bullhorn
+      color: "#F44336"
+      group: devices
+      sort_order: 10
+      editor: true
+      options_source: class
+      options_class: Siren
+      options_label: description
+      default_value: []
 methods:
   _setSirens:
     description: Turn sirens on or off
@@ -52,16 +66,16 @@ methods:
     code: |
       p = params or {}
       turn_on = bool(p.get("ON") or p.get("on"))
-      sirens = getObjectsByClass("Siren", True) or []
-      for siren in sirens:
+      raw = getattr(self, "sirens", None)
+      names = [str(x).strip() for x in raw] if isinstance(raw, (list, tuple)) else []
+      for name in names:
           try:
-              if getattr(siren, "disabled", False):
-                  continue
-              if turn_on and not getattr(siren, "soundOnAlarm", True):
+              siren = getObject(name)
+              if siren is None or getattr(siren, "disabled", False):
                   continue
               siren.callMethod("turnOn" if turn_on else "turnOff", source="Alarm")
           except Exception as ex:
-              logger.warning("Alarm: сирена '%s': %s", getattr(siren, "name", "?"), ex)
+              logger.warning("Alarm: сирена '%s': %s", name, ex)
   changedActive:
     description: Alarm mode state changed
     call_parent: -1

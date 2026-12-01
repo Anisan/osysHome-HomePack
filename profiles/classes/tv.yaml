@@ -1,7 +1,7 @@
 name: TV
 title: TV
 parent: Controllers
-version: 2
+version: 4
 device_profile: tv
 description: TV
 params:
@@ -12,5 +12,136 @@ params:
 template: |
   {% extends "Controllers" %}
   {% block object_icon %}<i class="fas fa-tv {% if object.status == 1 %}text-primary{% else %}text-muted{% endif %}"></i>{% endblock %}
-properties: {}
-methods: {}
+  {% block object_status %}
+    {% if object.status == 1 %}Вкл{% else %}Выкл{% endif %}
+    {% if object.mute %} · mute{% elif object.volume is not none %} · {{ object.volume }}%{% endif %}
+  {% endblock %}
+  {% block object_ext %}
+    {% set _vol = object.properties.get('volume') if object.properties else none %}
+    {% set _mute = object.properties.get('mute') if object.properties else none %}
+    {% set _src = object.properties.get('source') if object.properties else none %}
+    {% if (_vol and _vol.linked) or (_mute and _mute.linked) %}
+    <div class="d-flex align-items-center gap-2 mb-2">
+      {% if _vol and _vol.linked %}
+      <button type="button" class="btn btn-sm btn-outline-secondary" onclick="event.stopPropagation(); callMethod('{{ object.name }}.volumeDown')">
+        <i class="fas fa-volume-down"></i>
+      </button>
+      <input type="range"
+             class="oh-dev-range form-range flex-grow-1"
+             min="0"
+             max="100"
+             value="{{ object.volume if object.volume is not none else 20 }}"
+             onchange="event.stopPropagation(); setProperty('{{ object.name }}.volume', this.value)">
+      <button type="button" class="btn btn-sm btn-outline-secondary" onclick="event.stopPropagation(); callMethod('{{ object.name }}.volumeUp')">
+        <i class="fas fa-volume-up"></i>
+      </button>
+      {% endif %}
+      {% if _mute and _mute.linked %}
+      <button type="button"
+              class="btn btn-sm {% if object.mute %}btn-warning{% else %}btn-outline-secondary{% endif %}"
+              onclick="event.stopPropagation(); setProperty('{{ object.name }}.mute', {{ 'false' if object.mute else 'true' }})"
+              title="Mute">
+        <i class="fas fa-volume-mute"></i>
+      </button>
+      {% endif %}
+    </div>
+    {% endif %}
+    {% if _src and _src.linked %}
+    <select class="form-select form-select-sm"
+            onchange="event.stopPropagation(); setProperty('{{ object.name }}.source', this.value)">
+      <option value="tv" {% if object.source == 'tv' or not object.source %}selected{% endif %}>TV</option>
+      <option value="hdmi1" {% if object.source == 'hdmi1' %}selected{% endif %}>HDMI 1</option>
+      <option value="hdmi2" {% if object.source == 'hdmi2' %}selected{% endif %}>HDMI 2</option>
+      <option value="av" {% if object.source == 'av' %}selected{% endif %}>AV</option>
+      <option value="usb" {% if object.source == 'usb' %}selected{% endif %}>USB</option>
+    </select>
+    {% endif %}
+  {% endblock %}
+properties:
+  volume:
+    type: int
+    history: 0
+    description: Volume
+    params:
+      icon: fas fa-volume-up
+      color: "#607D8B"
+      group: state
+      sort_order: 2
+      min: 0
+      max: 100
+      unit: "%"
+      default_value: "20"
+  mute:
+    type: bool
+    history: 0
+    description: Mute
+    params:
+      icon: fas fa-volume-mute
+      color: "#FF9800"
+      group: state
+      sort_order: 3
+      default_value: "false"
+  source:
+    type: enum
+    history: 0
+    description: Input source
+    params:
+      icon: fas fa-plug
+      color: "#607D8B"
+      group: state
+      sort_order: 4
+      default_value: tv
+      enum_values:
+        tv: TV
+        hdmi1: HDMI 1
+        hdmi2: HDMI 2
+        av: AV
+        usb: USB
+methods:
+  volumeUp:
+    description: Volume up
+    call_parent: -1
+    params:
+      icon: fas fa-volume-up
+      color: "#4CAF50"
+      group: control
+      sort_order: 10
+    code: |
+      try:
+          vol = int(getattr(self, "volume", 20) or 20)
+      except Exception:
+          vol = 20
+      vol = min(100, vol + 5)
+      self.setProperty("volume", vol, source)
+      if getattr(self, "mute", False):
+          self.setProperty("mute", False, source)
+  volumeDown:
+    description: Volume down
+    call_parent: -1
+    params:
+      icon: fas fa-volume-down
+      color: "#607D8B"
+      group: control
+      sort_order: 11
+    code: |
+      try:
+          vol = int(getattr(self, "volume", 20) or 20)
+      except Exception:
+          vol = 20
+      vol = max(0, vol - 5)
+      self.setProperty("volume", vol, source)
+  setMute:
+    description: Set mute
+    call_parent: -1
+    params:
+      icon: fas fa-volume-mute
+      color: "#FF9800"
+      group: control
+      sort_order: 12
+    code: |
+      p = params or {}
+      if "VALUE" in p or "value" in p:
+          muted = bool(p.get("VALUE", p.get("value")))
+      else:
+          muted = not bool(getattr(self, "mute", False))
+      self.setProperty("mute", muted, source)

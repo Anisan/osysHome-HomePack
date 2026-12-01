@@ -1,7 +1,7 @@
 name: Dimmer
 title: Dimmer
 parent: Controllers
-version: 2
+version: 3
 device_profile: dimmer
 description: Dimmer
 params:
@@ -16,16 +16,18 @@ template: |
     {% if object.status == 1 %}Вкл{% else %}Выкл{% endif %}{% if object.level is not none %} · {{ object.level }}%{% endif %}
   {% endblock %}
   {% block object_ext %}
+    {% if object.level is not none %}
     <div class="d-flex align-items-center gap-2">
       <i class="fas fa-sun text-warning"></i>
       <input type="range"
              class="oh-dev-range form-range"
              min="0"
              max="100"
-             value="{{ object.level if object.level is not none else 0 }}"
-             onchange="setProperty('{{ object.name }}.level', this.value)">
-      <span class="small text-muted" style="min-width:2.5rem;text-align:right">{{ object.level if object.level is not none else 0 }}%</span>
+             value="{{ object.level }}"
+             onchange="event.stopPropagation(); setProperty('{{ object.name }}.level', this.value)">
+      <span class="small text-muted" style="min-width:2.5rem;text-align:right">{{ object.level }}%</span>
     </div>
+    {% endif %}
   {% endblock %}
 properties:
   level:

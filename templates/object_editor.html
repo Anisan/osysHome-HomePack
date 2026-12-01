@@ -51,6 +51,64 @@
     <div class="d-flex flex-column gap-2" data-reactions-rows></div>
     <input type="hidden" name="prop_{{ field.name }}" value="" data-reactions-json>
   </div>
+  {% elif field.multi %}
+  <div class="mb-3"
+       data-multi-device-picker
+       data-i18n-selected="{{ ts('Selected') }}"
+       data-i18n-without-room="{{ ts('Without room') }}"
+       data-i18n-no-matches="{{ ts('No matches') }}">
+    <label class="form-label d-flex align-items-center gap-2">
+      <i class="{{ field.icon }}" style="color: {{ field.color }}"></i>
+      <span>{{ field.label }}</span>
+    </label>
+    {% if field.options %}
+    <div class="mb-2">
+      <input type="search"
+             class="form-control form-control-sm"
+             placeholder="{{ ts('Search devices') }}"
+             autocomplete="off"
+             data-multi-search>
+    </div>
+    <div class="border rounded p-2 multi-device-picker-scroll" data-multi-list>
+      {% for opt in field.options %}
+      {% set room_label = opt.room_label or '' %}
+      {% set type_label = opt.type_label or '' %}
+      {% set type_icon = opt.type_icon or 'fas fa-microchip' %}
+      {% set type_color = opt.type_color or '#2196F3' %}
+      <div class="form-check"
+           data-multi-item
+           data-value="{{ opt.value }}"
+           data-label="{{ opt.label }}"
+           data-room="{{ room_label }}"
+           data-type="{{ type_label }}"
+           data-search="{{ (opt.label ~ ' ' ~ room_label ~ ' ' ~ type_label)|lower }}">
+        <input class="form-check-input"
+               type="checkbox"
+               id="prop_{{ field.name }}_{{ loop.index }}"
+               name="prop_{{ field.name }}"
+               value="{{ opt.value }}"
+               {% if opt.value in field.selected_values %}checked{% endif %}>
+        <label class="form-check-label" for="prop_{{ field.name }}_{{ loop.index }}">
+          <i class="{{ type_icon }} multi-device-type-icon"
+             style="color: {{ type_color }}"
+             title="{{ type_label }}"
+             aria-hidden="true"></i>
+          <span>{{ opt.label }}</span>
+          {% if room_label %}
+          <span class="text-muted small">· {{ room_label }}</span>
+          {% endif %}
+          {% if type_label %}
+          <span class="text-muted small d-none d-xl-inline">· {{ type_label }}</span>
+          {% endif %}
+        </label>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="form-text text-muted">{{ ts('No devices available') }}</div>
+    <input type="hidden" name="prop_{{ field.name }}" value="">
+    {% endif %}
+  </div>
   {% else %}
   {% set link_obj = namespace(name='prop_' ~ field.name, data=(field.value if field.value is not none else '')) %}
   {% set oclass = field.options_class or ('Room' if field.options_source == 'rooms' else '') %}
@@ -119,7 +177,7 @@
       <option value="">—</option>
       {% for opt in field.options %}
       <option value="{{ opt.value }}" {% if field.value == opt.value %}selected{% endif %}>
-        {{ opt.label }}
+        {{ opt.label }}{% if opt.room_label %} · {{ opt.room_label }}{% endif %}
       </option>
       {% endfor %}
     </select>
@@ -275,6 +333,43 @@
   border-radius: 0.5rem;
   padding: 0.75rem;
   background: var(--bs-body-bg);
+}
+.multi-device-picker-scroll {
+  max-height: 20rem;
+  overflow-y: auto;
+}
+.multi-device-section + .multi-device-section {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--bs-border-color);
+}
+.multi-device-section.is-selected {
+  background: var(--bs-tertiary-bg);
+  border-radius: 0.375rem;
+  padding: 0.5rem;
+  margin: -0.25rem -0.25rem 0;
+}
+.multi-device-section-title {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--bs-secondary-color);
+  margin-bottom: 0.35rem;
+}
+.multi-device-section .form-check {
+  margin-bottom: 0.15rem;
+  min-width: 0;
+}
+.multi-device-section .form-check-label {
+  word-break: break-word;
+}
+.multi-device-type-icon {
+  width: 1rem;
+  text-align: center;
+  font-size: 0.85em;
+  margin-right: 0.25rem;
+  opacity: 0.9;
 }
 </style>
 
@@ -505,10 +600,122 @@
     });
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initReactionsEditors);
-  } else {
+  // Мультивыбор устройств: выбранные сверху, группы по комнате, поиск, колонки
+  function initMultiDevicePickers() {
+    document.querySelectorAll('[data-multi-device-picker]').forEach(function (root) {
+      var list = root.querySelector('[data-multi-list]');
+      var search = root.querySelector('[data-multi-search]');
+      if (!list) return;
+
+      var i18nSelected = root.getAttribute('data-i18n-selected') || 'Selected';
+      var i18nWithoutRoom = root.getAttribute('data-i18n-without-room') || 'Without room';
+      var i18nNoMatches = root.getAttribute('data-i18n-no-matches') || 'No matches';
+      var items = Array.prototype.slice.call(list.querySelectorAll('[data-multi-item]'));
+
+      function itemLabel(item) {
+        return (item.getAttribute('data-label') || '').toLowerCase();
+      }
+
+      function sortItems(a, b) {
+        var la = itemLabel(a);
+        var lb = itemLabel(b);
+        if (la < lb) return -1;
+        if (la > lb) return 1;
+        return (a.getAttribute('data-value') || '').localeCompare(b.getAttribute('data-value') || '');
+      }
+
+      function makeSection(title, sectionItems, isSelected) {
+        var section = document.createElement('div');
+        section.className = 'multi-device-section' + (isSelected ? ' is-selected' : '');
+        var header = document.createElement('div');
+        header.className = 'multi-device-section-title';
+        header.textContent = title;
+        var row = document.createElement('div');
+        row.className = 'row g-1';
+        sectionItems.forEach(function (item) {
+          var col = document.createElement('div');
+          col.className = 'col-md-6 col-xl-4';
+          col.appendChild(item);
+          row.appendChild(col);
+        });
+        section.appendChild(header);
+        section.appendChild(row);
+        return section;
+      }
+
+      function rebuild() {
+        var q = ((search && search.value) || '').trim().toLowerCase();
+        var visible = items.filter(function (item) {
+          if (!q) return true;
+          return (item.getAttribute('data-search') || '').indexOf(q) !== -1;
+        });
+
+        list.innerHTML = '';
+        if (!visible.length) {
+          var empty = document.createElement('div');
+          empty.className = 'text-muted small py-1';
+          empty.textContent = i18nNoMatches;
+          list.appendChild(empty);
+          return;
+        }
+
+        var selected = [];
+        var byRoom = {};
+        visible.forEach(function (item) {
+          var cb = item.querySelector('input[type="checkbox"]');
+          if (cb && cb.checked) {
+            selected.push(item);
+            return;
+          }
+          var room = (item.getAttribute('data-room') || '').trim();
+          var key = room || '__without_room__';
+          if (!byRoom[key]) {
+            byRoom[key] = {
+              label: room || i18nWithoutRoom,
+              items: []
+            };
+          }
+          byRoom[key].items.push(item);
+        });
+
+        selected.sort(sortItems);
+        if (selected.length) {
+          list.appendChild(makeSection(i18nSelected + ' (' + selected.length + ')', selected, true));
+        }
+
+        Object.keys(byRoom).sort(function (a, b) {
+          var aEmpty = a === '__without_room__' ? 1 : 0;
+          var bEmpty = b === '__without_room__' ? 1 : 0;
+          if (aEmpty !== bEmpty) return aEmpty - bEmpty;
+          return byRoom[a].label.toLowerCase().localeCompare(byRoom[b].label.toLowerCase());
+        }).forEach(function (key) {
+          var bucket = byRoom[key];
+          bucket.items.sort(sortItems);
+          list.appendChild(makeSection(bucket.label + ' (' + bucket.items.length + ')', bucket.items, false));
+        });
+      }
+
+      list.addEventListener('change', function (event) {
+        if (event.target && event.target.matches('input[type="checkbox"]')) {
+          rebuild();
+        }
+      });
+      if (search) {
+        search.addEventListener('input', rebuild);
+      }
+      rebuild();
+    });
+  }
+
+  function bootEditors() {
     initReactionsEditors();
+    initMultiDevicePickers();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootEditors);
+  } else {
+    bootEditors();
   }
 })();
 </script>

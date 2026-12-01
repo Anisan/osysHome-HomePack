@@ -1,6 +1,6 @@
 name: Away
 class: Mode
-version: 2
+version: 3
 description: Away
 params:
   icon: fas fa-walking
@@ -24,7 +24,35 @@ template: |
       <i class="fas fa-power-off"></i>
     </button>
   </div>
-properties: {}
+properties:
+  devicesOff:
+    type: list
+    history: 0
+    description: Devices to turn off when away
+    params:
+      icon: fas fa-toggle-off
+      color: "#795548"
+      group: devices
+      sort_order: 10
+      editor: true
+      options_source: class
+      options_class: Controllers
+      options_label: description
+      default_value: []
+  devicesLock:
+    type: list
+    history: 0
+    description: Locks to close when away
+    params:
+      icon: fas fa-lock
+      color: "#607D8B"
+      group: devices
+      sort_order: 11
+      editor: true
+      options_source: class
+      options_class: Lock
+      options_label: description
+      default_value: []
 methods:
   changedActive:
     description: Away mode reaction for controllers
@@ -40,14 +68,27 @@ methods:
       is_active = bool(new_val)
       if not is_active:
           return
-      controllers = getObjectsByClass("Controllers", True) or []
-      for ctrl in controllers:
+
+      def _names(raw):
+          if isinstance(raw, (list, tuple)):
+              return [str(x).strip() for x in raw if str(x).strip()]
+          return []
+
+      for name in _names(getattr(self, "devicesOff", None)):
           try:
-              if getattr(ctrl, "disabled", False):
+              ctrl = getObject(name)
+              if ctrl is None or getattr(ctrl, "disabled", False):
                   continue
-              if getattr(ctrl, "turnOffOnAway", False):
-                  ctrl.callMethod("turnOff", source="Away")
-              if getattr(ctrl, "lockOnAway", False):
+              ctrl.callMethod("turnOff", source="Away")
+          except Exception as ex:
+              logger.warning("Away: выключение '%s': %s", name, ex)
+
+      for name in _names(getattr(self, "devicesLock", None)):
+          try:
+              ctrl = getObject(name)
+              if ctrl is None or getattr(ctrl, "disabled", False):
+                  continue
+              if hasattr(ctrl, "callMethod"):
                   ctrl.callMethod("lock", source="Away")
           except Exception as ex:
-              logger.warning("Away: контроллер '%s': %s", getattr(ctrl, "name", "?"), ex)
+              logger.warning("Away: замок '%s': %s", name, ex)

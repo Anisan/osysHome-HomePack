@@ -1,6 +1,6 @@
 name: Economy
 class: Mode
-version: 7
+version: 8
 description: Economy mode
 params:
   icon: fas fa-leaf
@@ -39,6 +39,20 @@ properties:
       max: 180
       unit: min
       editor: true
+  devicesOff:
+    type: list
+    history: 0
+    description: Devices to turn off in economy mode
+    params:
+      icon: fas fa-leaf
+      color: "#4CAF50"
+      group: devices
+      sort_order: 20
+      editor: true
+      options_source: class
+      options_class: Controllers
+      options_label: description
+      default_value: []
 methods:
   changedActive:
     description: Economy mode reaction for rooms

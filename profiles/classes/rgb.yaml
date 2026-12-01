@@ -1,7 +1,7 @@
 name: RGB
 title: RGB light
 parent: Controllers
-version: 2
+version: 4
 device_profile: rgb
 description: RGB light
 params:
@@ -14,30 +14,67 @@ template: |
   {% block object_icon %}<i class="fas fa-lightbulb {% if object.status != 1 %}text-muted{% endif %}" {% if object.status == 1 %}style="color:{{ object.color if object.color else '#f5b400' }}"{% endif %}></i>{% endblock %}
   {% block object_status %}
     {% if object.status == 1 %}Вкл{% else %}Выкл{% endif %}{% if object.brightness is not none %} · {{ object.brightness }}%{% endif %}
+    {% if object.colorTemp is not none %} · {{ object.colorTemp }}K{% endif %}
   {% endblock %}
   {% block object_ext %}
+    {% set _color = object.properties.get('color') if object.properties else none %}
+    {% set _bri = object.properties.get('brightness') if object.properties else none %}
+    {% set _cct = object.properties.get('colorTemp') if object.properties else none %}
+    {% set _eff = object.properties.get('effect') if object.properties else none %}
+    {% if (_color and _color.linked) or (_bri and _bri.linked) %}
     <div class="d-flex align-items-center gap-2 mb-2">
+      {% if _color and _color.linked %}
       <input type="color"
              class="form-control form-control-color"
              style="width:2.2rem;height:2.2rem;padding:.15rem"
              value="{{ object.color if object.color else '#ffffff' }}"
-             onchange="setProperty('{{ object.name }}.color', this.value)">
+             onchange="event.stopPropagation(); setProperty('{{ object.name }}.color', this.value)">
+      {% endif %}
+      {% if _bri and _bri.linked %}
       <i class="fas fa-sun text-warning"></i>
       <input type="range"
              class="oh-dev-range form-range flex-grow-1"
              min="0"
              max="100"
              value="{{ object.brightness if object.brightness is not none else 100 }}"
-             onchange="setProperty('{{ object.name }}.brightness', this.value)">
+             onchange="event.stopPropagation(); setProperty('{{ object.name }}.brightness', this.value)">
       <span class="small text-muted" style="min-width:2.5rem;text-align:right">{{ object.brightness if object.brightness is not none else 100 }}%</span>
+      {% endif %}
     </div>
+    {% endif %}
+    {% if _cct and _cct.linked %}
+    <div class="d-flex align-items-center gap-2 mb-2">
+      <i class="fas fa-temperature-low text-muted" title="CCT"></i>
+      <input type="range"
+             class="oh-dev-range form-range flex-grow-1"
+             min="2000"
+             max="6500"
+             step="100"
+             value="{{ object.colorTemp if object.colorTemp is not none else 4000 }}"
+             onchange="event.stopPropagation(); setProperty('{{ object.name }}.colorTemp', this.value)">
+      <span class="small text-muted" style="min-width:3rem;text-align:right">{{ object.colorTemp if object.colorTemp is not none else 4000 }}K</span>
+    </div>
+    {% endif %}
+    {% if _color and _color.linked %}
     <div class="oh-dev-temps" title="Температура света">
-      <button type="button" class="oh-dev-temp" style="background:linear-gradient(135deg,#ffb347,#ffcc70)" title="Закат" onclick="setProperty('{{ object.name }}.color', '#FFB347')"></button>
-      <button type="button" class="oh-dev-temp" style="background:linear-gradient(135deg,#ffd54f,#fff176)" title="Солнце" onclick="setProperty('{{ object.name }}.color', '#FFD54F')"></button>
-      <button type="button" class="oh-dev-temp" style="background:linear-gradient(135deg,#fff9c4,#ffffff)" title="День" onclick="setProperty('{{ object.name }}.color', '#FFFDE7')"></button>
-      <button type="button" class="oh-dev-temp" style="background:linear-gradient(135deg,#b3e5fc,#e1f5fe)" title="Облака" onclick="setProperty('{{ object.name }}.color', '#B3E5FC')"></button>
-      <button type="button" class="oh-dev-temp" style="background:linear-gradient(135deg,#90caf9,#64b5f6)" title="Тень" onclick="setProperty('{{ object.name }}.color', '#64B5F6')"></button>
+      <button type="button" class="oh-dev-temp" style="background:linear-gradient(135deg,#ffb347,#ffcc70)" title="Закат" onclick="event.stopPropagation(); setProperty('{{ object.name }}.color', '#FFB347')"></button>
+      <button type="button" class="oh-dev-temp" style="background:linear-gradient(135deg,#ffd54f,#fff176)" title="Солнце" onclick="event.stopPropagation(); setProperty('{{ object.name }}.color', '#FFD54F')"></button>
+      <button type="button" class="oh-dev-temp" style="background:linear-gradient(135deg,#fff9c4,#ffffff)" title="День" onclick="event.stopPropagation(); setProperty('{{ object.name }}.color', '#FFFDE7')"></button>
+      <button type="button" class="oh-dev-temp" style="background:linear-gradient(135deg,#b3e5fc,#e1f5fe)" title="Облака" onclick="event.stopPropagation(); setProperty('{{ object.name }}.color', '#B3E5FC')"></button>
+      <button type="button" class="oh-dev-temp" style="background:linear-gradient(135deg,#90caf9,#64b5f6)" title="Тень" onclick="event.stopPropagation(); setProperty('{{ object.name }}.color', '#64B5F6')"></button>
     </div>
+    {% endif %}
+    {% if _eff and _eff.linked %}
+    <div class="mt-2">
+      <select class="form-select form-select-sm"
+              onchange="event.stopPropagation(); setProperty('{{ object.name }}.effect', this.value)">
+        <option value="none" {% if object.effect == 'none' or not object.effect %}selected{% endif %}>Нет эффекта</option>
+        <option value="breathe" {% if object.effect == 'breathe' %}selected{% endif %}>Дыхание</option>
+        <option value="flash" {% if object.effect == 'flash' %}selected{% endif %}>Мигание</option>
+        <option value="rainbow" {% if object.effect == 'rainbow' %}selected{% endif %}>Радуга</option>
+      </select>
+    </div>
+    {% endif %}
   {% endblock %}
 properties:
   color:
@@ -62,4 +99,46 @@ properties:
       min: 0
       max: 100
       unit: "%"
+  colorTemp:
+    type: int
+    history: 0
+    description: Color temperature
+    params:
+      icon: fas fa-temperature-low
+      color: "#FF9800"
+      group: state
+      sort_order: 4
+      min: 2000
+      max: 6500
+      unit: "K"
+      default_value: "4000"
+  transition:
+    type: int
+    history: 0
+    description: Transition time
+    params:
+      icon: fas fa-hourglass-half
+      color: "#9E9E9E"
+      group: settings
+      sort_order: 10
+      min: 0
+      max: 60
+      unit: "s"
+      default_value: "0"
+      editor: true
+  effect:
+    type: enum
+    history: 0
+    description: Light effect
+    params:
+      icon: fas fa-magic
+      color: "#E91E63"
+      group: state
+      sort_order: 5
+      default_value: none
+      enum_values:
+        none: None
+        breathe: Breathe
+        flash: Flash
+        rainbow: Rainbow
 methods: {}

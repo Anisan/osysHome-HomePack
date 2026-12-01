@@ -1,7 +1,7 @@
 name: Fan
 title: Fan
 parent: Controllers
-version: 1
+version: 7
 device_profile: fan
 description: Fan
 params:
@@ -13,9 +13,36 @@ template: |
   {% extends "Controllers" %}
   {% block object_icon %}<i class="fas fa-fan {% if object.status == 1 %}text-info{% else %}text-muted{% endif %}"></i>{% endblock %}
   {% block object_status %}
-    {% if object.status == 1 %}Вкл{% else %}Выкл{% endif %}{% if object.speed is not none %} · {{ object.speed }}%{% endif %}
+    {% if object.mode == 'auto' %}Авто
+    {% elif object.status == 1 %}Вкл{% else %}Выкл{% endif %}{% if object.speed is not none %} · {{ object.speed }}%{% endif %}
   {% endblock %}
   {% block object_ext %}
+    {% set _speed = object.properties.get('speed') if object.properties else none %}
+    {% set _mode = object.properties.get('mode') if object.properties else none %}
+    {% set _has_speed = _speed and _speed.linked %}
+    {% set _has_mode = _mode and _mode.linked %}
+    {% set _has_auto = object.humLink or object.co2Link %}
+    {% if _has_mode or _has_speed or _has_auto %}
+    <div class="oh-dev-modes mb-2">
+      {% if _has_auto %}
+      <button type="button" class="oh-dev-mode {% if object.mode != 'auto' and object.status|int != 1 %}is-active{% endif %}"
+              onclick="event.stopPropagation(); callMethod('{{ object.name }}.disableAuto')"><span>Off</span></button>
+      {% endif %}
+      {% if _has_mode or _has_speed %}
+      <button type="button" class="oh-dev-mode {% if object.mode == 'low' %}is-active{% endif %}"
+              onclick="event.stopPropagation(); setProperty('{{ object.name }}.mode', 'low')"><span>Low</span></button>
+      <button type="button" class="oh-dev-mode {% if object.mode == 'mid' %}is-active{% endif %}"
+              onclick="event.stopPropagation(); setProperty('{{ object.name }}.mode', 'mid')"><span>Mid</span></button>
+      <button type="button" class="oh-dev-mode {% if object.mode == 'high' %}is-active{% endif %}"
+              onclick="event.stopPropagation(); setProperty('{{ object.name }}.mode', 'high')"><span>High</span></button>
+      {% endif %}
+      {% if _has_auto %}
+      <button type="button" class="oh-dev-mode {% if object.mode == 'auto' %}is-active{% endif %}"
+              onclick="event.stopPropagation(); setProperty('{{ object.name }}.mode', 'auto')"><span>Auto</span></button>
+      {% endif %}
+    </div>
+    {% endif %}
+    {% if _has_speed %}
     <div class="d-flex align-items-center gap-2">
       <i class="fas fa-wind text-info"></i>
       <input type="range"
@@ -23,9 +50,10 @@ template: |
              min="0"
              max="100"
              value="{{ object.speed if object.speed is not none else 0 }}"
-             onchange="setProperty('{{ object.name }}.speed', this.value)">
+             onchange="event.stopPropagation(); setProperty('{{ object.name }}.speed', this.value)">
       <span class="small text-muted" style="min-width:2.5rem;text-align:right">{{ object.speed if object.speed is not none else 0 }}%</span>
     </div>
+    {% endif %}
   {% endblock %}
 properties:
   speed:
@@ -40,5 +68,261 @@ properties:
       min: 0
       max: 100
       unit: "%"
-      default_value: "50"
-methods: {}
+  mode:
+    type: enum
+    history: 0
+    method: changeMode
+    description: Fan mode
+    params:
+      icon: fas fa-sliders-h
+      color: "#00BCD4"
+      group: control
+      sort_order: 1
+      enum_values:
+        off: Off
+        low: Low
+        mid: Mid
+        high: High
+        auto: Auto
+  humLink:
+    type: enum
+    history: 0
+    method: changeHumLink
+    description: Humidity sensor for auto mode
+    params:
+      icon: fas fa-tint
+      color: "#2196F3"
+      group: settings
+      sort_order: 20
+      editor: true
+      options_source: class
+      options_class: Climat
+      options_label: description
+  co2Link:
+    type: enum
+    history: 0
+    method: changeCo2Link
+    description: CO2 sensor for auto mode
+    params:
+      icon: fas fa-wind
+      color: "#4CAF50"
+      group: settings
+      sort_order: 21
+      editor: true
+      options_source: class
+      options_class: CO2
+      options_label: description
+  humHigh:
+    type: float
+    history: 0
+    description: Humidity high threshold
+    params:
+      icon: fas fa-arrow-up
+      color: "#F44336"
+      group: settings
+      sort_order: 22
+      default_value: "70"
+      unit: "%"
+      editor: true
+  humOk:
+    type: float
+    history: 0
+    description: Humidity OK threshold
+    params:
+      icon: fas fa-arrow-down
+      color: "#4CAF50"
+      group: settings
+      sort_order: 23
+      default_value: "55"
+      unit: "%"
+      editor: true
+  co2High:
+    type: int
+    history: 0
+    description: CO2 high threshold
+    params:
+      icon: fas fa-arrow-up
+      color: "#F44336"
+      group: settings
+      sort_order: 24
+      default_value: "1000"
+      unit: ppm
+      editor: true
+  co2Ok:
+    type: int
+    history: 0
+    description: CO2 OK threshold
+    params:
+      icon: fas fa-arrow-down
+      color: "#4CAF50"
+      group: settings
+      sort_order: 25
+      default_value: "800"
+      unit: ppm
+      editor: true
+  _autoTrig:
+    type: float
+    history: 0
+    method: onAutoTrig
+    description: Sensor feed trigger for auto mode
+    params:
+      icon: fas fa-bolt
+      color: "#607D8B"
+      group: system
+      sort_order: 99
+      hidden: true
+methods:
+  switch:
+    description: Toggle state
+    call_parent: -1
+    params:
+      icon: fas fa-exchange-alt
+      color: "#FFC107"
+      group: control
+      sort_order: 3
+    code: |
+      # Выход из auto при ручном выключении питанием
+      mode = str(getattr(self, "mode", "") or "")
+      if mode == "auto" and int(getattr(self, "status", 0) or 0) == 1:
+          self.callMethod("disableAuto", source=source)
+          return
+      status = 0 if int(getattr(self, "status", 0) or 0) == 1 else 1
+      self.setProperty("status", status, source)
+  disableAuto:
+    description: Leave auto mode and turn off
+    call_parent: -1
+    params:
+      icon: fas fa-power-off
+      color: "#607D8B"
+      group: control
+      sort_order: 4
+    code: |
+      # mode=off часто не поддерживается устройством и возвращает auto.
+      # Выходим в mid без включения, затем гасим.
+      src = source or self.name
+      mode = str(getattr(self, "mode", "") or "")
+      if mode == "auto":
+          self._fan_mode_silent = True
+          try:
+              self.setProperty("mode", "mid", src)
+          finally:
+              self._fan_mode_silent = False
+      self.callMethod("turnOff", source=src)
+  changeMode:
+    description: Fan mode changed
+    call_parent: -1
+    params:
+      icon: fas fa-sliders-h
+      color: "#00BCD4"
+      group: control
+      sort_order: 1
+      advanced: true
+    code: |
+      # Тихая смена mode из disableAuto — без turnOn/turnOff
+      if getattr(self, "_fan_mode_silent", False):
+          return
+      mode = str(getattr(self, "mode", "mid") or "mid")
+      speed_map = {"off": 0, "low": 33, "mid": 66, "high": 100}
+      if mode == "auto":
+          self.callMethod("evaluateAuto", source=source or self.name)
+          return
+      if mode == "off":
+          self.callMethod("turnOff", source=source)
+          return
+      speed = speed_map.get(mode, 50)
+      self.setProperty("speed", speed, source)
+      self.callMethod("turnOn", source=source)
+  changeHumLink:
+    description: Humidity sensor link changed
+    call_parent: -1
+    params:
+      icon: fas fa-tint
+      color: "#2196F3"
+      group: settings
+      sort_order: 20
+      advanced: true
+    code: |
+      p = params or {}
+      old_sensor = str(p.get("OLD_VALUE") or "").strip()
+      new_sensor = str(p.get("NEW_VALUE") or "").strip()
+      target = self.name + "._autoTrig"
+      if old_sensor and old_sensor != new_sensor:
+          callMethod(old_sensor + ".removeLinkTarget", {"PROP": "hum", "TARGET": target}, source=self.name)
+      if new_sensor:
+          callMethod(new_sensor + ".addLinkTarget", {"PROP": "hum", "TARGET": target}, source=self.name)
+      self.callMethod("evaluateAuto", source=source or self.name)
+  changeCo2Link:
+    description: CO2 sensor link changed
+    call_parent: -1
+    params:
+      icon: fas fa-wind
+      color: "#4CAF50"
+      group: settings
+      sort_order: 21
+      advanced: true
+    code: |
+      p = params or {}
+      old_sensor = str(p.get("OLD_VALUE") or "").strip()
+      new_sensor = str(p.get("NEW_VALUE") or "").strip()
+      target = self.name + "._autoTrig"
+      if old_sensor and old_sensor != new_sensor:
+          callMethod(old_sensor + ".removeLinkTarget", {"PROP": "value", "TARGET": target}, source=self.name)
+      if new_sensor:
+          callMethod(new_sensor + ".addLinkTarget", {"PROP": "value", "TARGET": target}, source=self.name)
+      self.callMethod("evaluateAuto", source=source or self.name)
+  onAutoTrig:
+    description: Linked sensor feed changed
+    call_parent: -1
+    params:
+      icon: fas fa-bolt
+      color: "#607D8B"
+      group: system
+      sort_order: 99
+      advanced: true
+      hidden: true
+    code: |
+      self.callMethod("evaluateAuto", source=source or self.name)
+  evaluateAuto:
+    description: Evaluate auto fan speed
+    call_parent: -1
+    params:
+      icon: fas fa-magic
+      color: "#00BCD4"
+      group: control
+      sort_order: 2
+      advanced: true
+    code: |
+      if str(getattr(self, "mode", "") or "") != "auto":
+          return
+      need_on = False
+      hum_link = str(getattr(self, "humLink", None) or "").strip()
+      if hum_link:
+          try:
+              hum = float(getProperty(hum_link + ".hum"))
+              high = float(getattr(self, "humHigh", 70) or 70)
+              ok = float(getattr(self, "humOk", 55) or 55)
+              if hum >= high:
+                  need_on = True
+              elif hum <= ok:
+                  pass
+              elif int(getattr(self, "status", 0) or 0) == 1:
+                  need_on = True
+          except Exception as ex:
+              logger.warning("Fan.evaluateAuto hum: %s", ex)
+      co2_link = str(getattr(self, "co2Link", None) or "").strip()
+      if co2_link:
+          try:
+              co2 = int(getProperty(co2_link + ".value"))
+              high = int(getattr(self, "co2High", 1000) or 1000)
+              ok = int(getattr(self, "co2Ok", 800) or 800)
+              if co2 >= high:
+                  need_on = True
+              elif co2 > ok and int(getattr(self, "status", 0) or 0) == 1:
+                  need_on = True
+          except Exception as ex:
+              logger.warning("Fan.evaluateAuto co2: %s", ex)
+      if need_on:
+          self.setProperty("speed", 66, source or self.name)
+          self.callMethod("turnOn", source=source or self.name)
+      else:
+          self.callMethod("turnOff", source=source or self.name)

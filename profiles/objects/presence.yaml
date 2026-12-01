@@ -1,6 +1,6 @@
 name: Presence
 class: Mode
-version: 2
+version: 3
 description: Presence simulation
 params:
   icon: fas fa-user-secret
@@ -25,6 +25,20 @@ template: |
     </button>
   </div>
 properties:
+  devices:
+    type: list
+    history: 0
+    description: Devices for presence simulation
+    params:
+      icon: fas fa-user-secret
+      color: "#607D8B"
+      group: devices
+      sort_order: 5
+      editor: true
+      options_source: class
+      options_class: Controllers
+      options_label: description
+      default_value: []
   eveningOnly:
     type: bool
     history: 0
@@ -122,14 +136,24 @@ methods:
           clearTimeout(self.name + "_tick_timeout")
       except Exception:
           pass
-      if not is_active:
-          controllers = getObjectsByClass("Controllers", True) or []
-          for ctrl in controllers:
+      def _pool():
+          raw = getattr(self, "devices", None)
+          names = [str(x).strip() for x in raw] if isinstance(raw, (list, tuple)) else []
+          result = []
+          for name in names:
               try:
-                  if getattr(ctrl, "disabled", False):
+                  ctrl = getObject(name)
+                  if ctrl is None or getattr(ctrl, "disabled", False):
                       continue
-                  if getattr(ctrl, "enablePresenceSim", False):
-                      ctrl.callMethod("turnOff", source="Presence")
+                  result.append(ctrl)
+              except Exception:
+                  continue
+          return result
+
+      if not is_active:
+          for ctrl in _pool():
+              try:
+                  ctrl.callMethod("turnOff", source="Presence")
               except Exception as ex:
                   logger.warning("Presence: выключение '%s': %s", getattr(ctrl, "name", "?"), ex)
           return
@@ -179,14 +203,15 @@ methods:
               # Через полночь, например 20–6
               in_window = hour >= start_h or hour <= end_h
 
-      controllers = getObjectsByClass("Controllers", True) or []
+      raw = getattr(self, "devices", None)
+      names = [str(x).strip() for x in raw] if isinstance(raw, (list, tuple)) else []
       pool = []
-      for ctrl in controllers:
+      for name in names:
           try:
-              if getattr(ctrl, "disabled", False):
+              ctrl = getObject(name)
+              if ctrl is None or getattr(ctrl, "disabled", False):
                   continue
-              if getattr(ctrl, "enablePresenceSim", False):
-                  pool.append(ctrl)
+              pool.append(ctrl)
           except Exception:
               continue
 

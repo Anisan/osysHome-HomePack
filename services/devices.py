@@ -22,7 +22,7 @@ from app.core.lib.object import (
 from app.core.models.Clasess import Class, Object
 from app.database import session_scope
 from app.logging_config import getLogger
-from plugins.HomePack.services.i18n import get_system_language, translate_system
+from app import translate, get_current_language
 from plugins.HomePack.services.profiles import (
     DEVICES_ROOT_CLASS,
     MODE_CLASS,
@@ -31,6 +31,7 @@ from plugins.HomePack.services.profiles import (
     ensure_seed_objects,
     get_leaf_device_types,
     get_profile_titles_map,
+    load_profile_specs,
 )
 
 _IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg"}
@@ -83,6 +84,24 @@ def _truthy_bool(value: Any) -> bool:
     return text in ("1", "true", "t", "yes", "y", "on")
 
 
+def _profile_visuals_map(lang: str | None = None) -> dict[str, dict[str, str]]:
+    """Словарь визуалов профиля: {class_name: {title, icon, color}}."""
+    target_lang = lang or get_current_language()
+    titles = get_profile_titles_map(lang=target_lang)
+    visuals: dict[str, dict[str, str]] = {}
+    for spec in load_profile_specs():
+        name = str(spec.get("name") or "")
+        if not name:
+            continue
+        raw_params = spec.get("params") if isinstance(spec.get("params"), dict) else {}
+        visuals[name] = {
+            "title": titles.get(name) or str(spec.get("title") or spec.get("description") or name),
+            "icon": str(raw_params.get("icon") or "fas fa-microchip"),
+            "color": str(raw_params.get("color") or "#2196F3"),
+        }
+    return visuals
+
+
 def _editor_options_for_source(
     params: dict[str, Any],
     rooms: list[dict[str, Any]],
@@ -107,8 +126,20 @@ def _editor_options_for_source(
 
     # Произвольный класс — объекты через getObjectsByClass
     if source == "class" and options_class:
-        result: list[dict[str, str]] = []
+        room_labels = {
+            str(room.get("name") or ""): str(room.get("description") or room.get("name") or "")
+            for room in rooms
+            if room.get("name")
+        }
         objs = getObjectsByClass(options_class, subclasses=True) or []
+        obj_names = [
+            str(getattr(obj, "name", "") or "")
+            for obj in objs
+            if getattr(obj, "name", None)
+        ]
+        cls_map = _resolve_object_classes(obj_names)
+        visuals = _profile_visuals_map()
+        result: list[dict[str, str]] = []
         for obj in objs:
             name = str(getattr(obj, "name", "") or "")
             if not name:
@@ -116,8 +147,26 @@ def _editor_options_for_source(
             label = getattr(obj, label_field, None)
             if label is None or label == "":
                 label = getattr(obj, "description", None) or name
-            result.append({"value": name, "label": str(label)})
-        result.sort(key=lambda item: item["label"].lower())
+            # Комната из location — чтобы отличать одноимённые устройства
+            loc_name = ""
+            if hasattr(obj, "getProperty"):
+                loc_name = str(obj.getProperty("location") or "").strip()
+            room_label = room_labels.get(loc_name, loc_name) if loc_name else ""
+            cls_name, cls_desc = cls_map.get(name, ("", ""))
+            vis = visuals.get(cls_name) or {}
+            type_label = vis.get("title") or cls_desc or cls_name
+            result.append({
+                "value": name,
+                "label": str(label),
+                "room_label": room_label,
+                "type_label": type_label,
+                "type_icon": vis.get("icon") or "fas fa-microchip",
+                "type_color": vis.get("color") or "#2196F3",
+            })
+        result.sort(key=lambda item: (
+            item["label"].lower(),
+            (item.get("room_label") or "").lower(),
+        ))
         return result
     return []
 
@@ -153,6 +202,7 @@ def _save_editor_image(object_name: str, upload: FileStorage | None) -> str | No
 EDITOR_GROUP_ORDER = (
     "appearance",
     "place",
+    "devices",
     "control",
     "climate",
     "power",
@@ -166,6 +216,7 @@ EDITOR_GROUP_ORDER = (
 EDITOR_GROUP_LABELS = {
     "appearance": "Appearance",
     "place": "Place",
+    "devices": "Devices",
     "control": "Control",
     "climate": "Climate",
     "power": "Power",
@@ -183,14 +234,14 @@ def _resolve_editor_group(stored: str, lang: str | None = None) -> tuple[str, st
     raw = (stored or "").strip() or "other"
     if raw in EDITOR_GROUP_LABELS:
         label_key = EDITOR_GROUP_LABELS[raw]
-        return raw, translate_system(label_key, lang=lang)
+        return raw, translate(label_key, lang=lang)
 
     raw_lower = raw.lower()
     for canon, en_label in EDITOR_GROUP_LABELS.items():
         if raw == en_label or raw_lower == en_label.lower() or raw_lower == canon:
-            return canon, translate_system(en_label, lang=lang)
-        if raw == translate_system(en_label, lang=lang):
-            return canon, translate_system(en_label, lang=lang)
+            return canon, translate(en_label, lang=lang)
+        if raw == translate(en_label, lang=lang):
+            return canon, translate(en_label, lang=lang)
 
     # Произвольная группа — показываем как записано в params
     return raw, raw
@@ -300,10 +351,26 @@ def collect_editor_fields(obj, rooms: list[dict[str, Any]] | None = None) -> lis
                 event_presets = [str(item).strip() for item in raw_presets if str(item).strip()]
             else:
                 event_presets = _default_reaction_presets()
+        prop_type = prop.type or "str"
+        # list + options_source=class → мультивыбор галочками
+        is_multi = str(prop_type).lower() == "list" and bool(options_source)
+        selected_values: list[str] = []
+        if is_multi:
+            raw_val = prop.value
+            if isinstance(raw_val, (list, tuple)):
+                selected_values = [str(x).strip() for x in raw_val if str(x).strip()]
+            elif isinstance(raw_val, str) and raw_val.strip():
+                try:
+                    parsed = json.loads(raw_val)
+                    if isinstance(parsed, list):
+                        selected_values = [str(x).strip() for x in parsed if str(x).strip()]
+                except Exception:
+                    selected_values = [raw_val.strip()]
+
         field: dict[str, Any] = {
             "name": prop_name,
             "label": prop.description or prop_name,
-            "type": prop.type or "str",
+            "type": prop_type,
             "value": prop.value,
             "icon": params.get("icon") or "fas fa-cog",
             "color": params.get("color") or "#607D8B",
@@ -323,6 +390,8 @@ def collect_editor_fields(obj, rooms: list[dict[str, Any]] | None = None) -> lis
             "linked_method": linked_method,
             "reactions_rows": reactions_rows,
             "event_presets": event_presets,
+            "multi": is_multi,
+            "selected_values": selected_values,
         }
         fields.append(field)
     fields.sort(key=lambda item: (item.get("sort_order", 1000), item["name"]))
@@ -352,7 +421,7 @@ def group_editor_fields(
         groups.append(
             {
                 "key": key,
-                "label": labels.get(key) or translate_system(
+                "label": labels.get(key) or translate(
                     EDITOR_GROUP_LABELS.get(key) or key.replace("_", " ").capitalize(),
                     lang=lang,
                 ),
@@ -380,7 +449,7 @@ def build_editor_context(
 ) -> dict[str, Any] | None:
     """Контекст страницы редактора объекта Devices."""
     log = logger or _default_logger
-    lang = get_system_language()
+    lang = get_current_language()
     name = (object_name or "").strip()
     obj = getObject(name) if name else None
     if not is_devices_managed_object(obj):
@@ -392,7 +461,7 @@ def build_editor_context(
     field_groups = group_editor_fields(fields, lang=lang)
     back_tab, back_tab_label = resolve_object_back_tab(obj)
     return {
-        "ts": lambda key: translate_system(key, lang=lang),
+        "ts": lambda key: translate(key, lang=lang),
         "message": message,
         "message_type": message_type,
         "object_name": obj.name,
@@ -413,17 +482,17 @@ def save_object_editor(
     files=None,
 ) -> tuple[bool, str]:
     """Сохраняет description и свойства с params.editor из формы редактора."""
-    target_lang = lang or get_system_language()
+    target_lang = lang or get_current_language()
     name = (object_name or "").strip()
     obj = getObject(name) if name else None
     if not is_devices_managed_object(obj):
-        return False, translate_system("Object not found", lang=target_lang)
+        return False, translate("Object not found", lang=target_lang)
 
     description = (form.get("object_description") or "").strip() or name
     addObject(name=name, description=description, update=True)
     obj = getObject(name)
     if obj is None:
-        return False, translate_system("Object not found", lang=target_lang)
+        return False, translate("Object not found", lang=target_lang)
 
     fields = collect_editor_fields(obj, rooms=list_created_entities(lang=target_lang)["rooms"])
     for field in fields:
@@ -443,10 +512,10 @@ def save_object_editor(
             try:
                 uploaded_url = _save_editor_image(name, upload)
             except ValueError:
-                return False, translate_system("Invalid image file", lang=target_lang)
+                return False, translate("Invalid image file", lang=target_lang)
             except Exception as ex:
                 _default_logger.warning("Не удалось сохранить изображение '%s': %s", name, ex)
-                return False, translate_system("Invalid image file", lang=target_lang)
+                return False, translate("Invalid image file", lang=target_lang)
             if uploaded_url:
                 setProperty(f"{name}.{prop_name}", uploaded_url, source="HomePack")
                 continue
@@ -475,12 +544,24 @@ def save_object_editor(
             try:
                 parsed = json.loads(raw) if isinstance(raw, str) else raw
             except Exception:
-                return False, translate_system("Invalid property value", lang=target_lang)
+                return False, translate("Invalid property value", lang=target_lang)
             setProperty(
                 f"{name}.{prop_name}",
                 _parse_reactions_map(parsed),
                 source="HomePack",
             )
+            continue
+
+        # Мультивыбор устройств (list + options_source)
+        if field.get("multi"):
+            raw_list = form.getlist(form_key) if hasattr(form, "getlist") else form.get(form_key)
+            if isinstance(raw_list, list):
+                value = [str(item).strip() for item in raw_list if str(item).strip()]
+            elif raw_list in (None, ""):
+                value = []
+            else:
+                value = [str(raw_list).strip()] if str(raw_list).strip() else []
+            setProperty(f"{name}.{prop_name}", value, source="HomePack")
             continue
 
         if prop_type == "bool":
@@ -493,24 +574,24 @@ def save_object_editor(
                 try:
                     value = int(value)
                 except (TypeError, ValueError):
-                    return False, translate_system("Invalid property value", lang=target_lang)
+                    return False, translate("Invalid property value", lang=target_lang)
             elif prop_type == "float" and value not in (None, ""):
                 try:
                     value = float(value)
                 except (TypeError, ValueError):
-                    return False, translate_system("Invalid property value", lang=target_lang)
+                    return False, translate("Invalid property value", lang=target_lang)
         setProperty(f"{name}.{prop_name}", value, source="HomePack")
 
-    return True, translate_system("Object saved", lang=target_lang)
+    return True, translate("Object saved", lang=target_lang)
 
 
 def delete_managed_object(object_name: str | None, lang: str | None = None) -> tuple[bool, str, str]:
     """Удаляет объект Devices/Room/Mode. Возвращает (ok, message, active_tab)."""
-    target_lang = lang or get_system_language()
+    target_lang = lang or get_current_language()
     name = (object_name or "").strip()
     obj = getObject(name) if name else None
     if not is_devices_managed_object(obj):
-        return False, translate_system("Object not found", lang=target_lang), "devices"
+        return False, translate("Object not found", lang=target_lang), "devices"
 
     parents = getattr(obj, "parents", None) or []
     active_tab = "devices"
@@ -522,12 +603,12 @@ def delete_managed_object(object_name: str | None, lang: str | None = None) -> t
     try:
         deleteObject(name)
     except PermissionError:
-        return False, translate_system("Object is protected", lang=target_lang), active_tab
+        return False, translate("Object is protected", lang=target_lang), active_tab
     except Exception as ex:
         _default_logger.exception("Ошибка удаления '%s': %s", name, ex)
-        return False, translate_system("Failed to delete object", lang=target_lang), active_tab
+        return False, translate("Failed to delete object", lang=target_lang), active_tab
 
-    return True, translate_system("Object deleted", lang=target_lang), active_tab
+    return True, translate("Object deleted", lang=target_lang), active_tab
 
 
 def group_devices_by_room(
@@ -536,7 +617,7 @@ def group_devices_by_room(
     lang: str | None = None,
 ) -> list[dict[str, Any]]:
     """Группирует устройства по комнатам; устройства без комнаты — в отдельную группу."""
-    target_lang = lang or get_system_language()
+    target_lang = lang or get_current_language()
     buckets: dict[str, dict[str, Any]] = {
         room["name"]: {
             "room_name": room["name"],
@@ -558,7 +639,7 @@ def group_devices_by_room(
         groups.append(
             {
                 "room_name": "",
-                "room_label": translate_system("Without room", lang=target_lang),
+                "room_label": translate("Without room", lang=target_lang),
                 "devices": unassigned,
             }
         )
@@ -569,19 +650,19 @@ def validate_new_object_name(raw_name: str | None, lang: str) -> tuple[str | Non
     """Проверяет имя нового объекта: непустое, без пробелов/точек и уникальное."""
     name = (raw_name or "").strip()
     if not name:
-        return None, translate_system("Object name is required", lang=lang)
+        return None, translate("Object name is required", lang=lang)
     if any(ch.isspace() for ch in name) or "." in name:
-        return None, translate_system(
+        return None, translate(
             "Object name must not contain spaces or dots", lang=lang
         )
     if getObject(name) is not None:
-        return None, translate_system(
+        return None, translate(
             "Object with this name already exists", lang=lang
         )
     with session_scope() as session:
         exists = session.query(Object.id).filter(Object.name == name).first()
         if exists is not None:
-            return None, translate_system(
+            return None, translate(
                 "Object with this name already exists", lang=lang
             )
     return name, None
@@ -589,24 +670,24 @@ def validate_new_object_name(raw_name: str | None, lang: str) -> tuple[str | Non
 
 def create_room(raw_name: str | None, raw_description: str | None, lang: str | None = None) -> tuple[bool, str]:
     """Создаёт объект комнаты класса Room."""
-    target_lang = lang or get_system_language()
+    target_lang = lang or get_current_language()
     name, err = validate_new_object_name(raw_name, target_lang)
     if err:
         return False, err
     description = (raw_description or "").strip() or name
     addObject(name=name, class_name=ROOM_CLASS, description=description, update=False)
-    return True, translate_system("Room created", lang=target_lang)
+    return True, translate("Room created", lang=target_lang)
 
 
 def create_mode(raw_name: str | None, raw_description: str | None, lang: str | None = None) -> tuple[bool, str]:
     """Создаёт объект режима дома класса Mode."""
-    target_lang = lang or get_system_language()
+    target_lang = lang or get_current_language()
     name, err = validate_new_object_name(raw_name, target_lang)
     if err:
         return False, err
     description = (raw_description or "").strip() or name
     addObject(name=name, class_name=MODE_CLASS, description=description, update=False)
-    return True, translate_system("Mode created", lang=target_lang)
+    return True, translate("Mode created", lang=target_lang)
 
 
 def _is_existing_room(room_name: str) -> bool:
@@ -623,19 +704,19 @@ def create_device(
     profiles_dir: str | None = None,
 ) -> tuple[bool, str]:
     """Создаёт объект выбранного типа и привязывает его к комнате Room."""
-    target_lang = lang or get_system_language()
+    target_lang = lang or get_current_language()
     rooms = getObjectsByClass(ROOM_CLASS, subclasses=False) or []
     room_name = (raw_room or "").strip()
     if not rooms or not room_name or not any(r.name == room_name for r in rooms):
-        return False, translate_system("Add a room first", lang=target_lang)
+        return False, translate("Add a room first", lang=target_lang)
 
     leaf_types = get_leaf_device_types(profiles_dir=profiles_dir, lang=target_lang)
     allowed_types = {item["name"] for item in leaf_types}
     device_type = (raw_type or "").strip()
     if not device_type:
-        return False, translate_system("Select a device type", lang=target_lang)
+        return False, translate("Select a device type", lang=target_lang)
     if device_type not in allowed_types or getClass(device_type) is None:
-        return False, translate_system("Selected device type was not found", lang=target_lang)
+        return False, translate("Selected device type was not found", lang=target_lang)
 
     name, err = validate_new_object_name(raw_name, target_lang)
     if err:
@@ -644,7 +725,7 @@ def create_device(
     description = (raw_description or "").strip() or name
     addObject(name=name, class_name=device_type, description=description, update=False)
     setProperty(f"{name}.location", room_name, source="HomePack")
-    return True, translate_system("Device created", lang=target_lang)
+    return True, translate("Device created", lang=target_lang)
 
 
 def _resolve_object_classes(object_names: list[str]) -> dict[str, tuple[str, str]]:
@@ -669,7 +750,7 @@ def list_created_entities(
     profiles_dir: str | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """Собирает списки комнат, режимов и устройств для отображения на странице."""
-    target_lang = lang or get_system_language()
+    target_lang = lang or get_current_language()
     titles_map = get_profile_titles_map(profiles_dir=profiles_dir, lang=target_lang)
 
     room_objs = sorted(
@@ -730,11 +811,16 @@ def list_created_entities(
     }
 
 
-def build_admin_context(request, logger=None, profiles_dir: str | None = None) -> dict[str, Any]:
-    """Обрабатывает запрос к админ-странице Devices и формирует контекст шаблона."""
+def build_admin_context(
+    request,
+    logger=None,
+    profiles_dir: str | None = None,
+    allow_mutations: bool = True,
+) -> dict[str, Any]:
+    """Обрабатывает запрос к админ/page-странице Devices и формирует контекст шаблона."""
     log = logger or _default_logger
     _ensure_seeded_if_missing(log)
-    lang = get_system_language()
+    lang = get_current_language()
 
     message: str | None = None
     message_type = "success"
@@ -753,7 +839,7 @@ def build_admin_context(request, logger=None, profiles_dir: str | None = None) -
         "device_room": "",
     }
 
-    if request.method == "POST":
+    if request.method == "POST" and allow_mutations:
         action = (request.form.get("action") or "").strip()
         if action == "add_room":
             active_tab = "rooms"
@@ -825,12 +911,13 @@ def build_admin_context(request, logger=None, profiles_dir: str | None = None) -
     ]
 
     return {
-        "ts": lambda key: translate_system(key, lang=lang),
+        "ts": lambda key: translate(key, lang=lang),
         "message": message,
         "message_type": message_type,
         "active_tab": active_tab,
         "open_modal": open_modal,
         "form_state": form_state,
+        "can_manage": allow_mutations,
         "leaf_types": leaf_types,
         "sensor_types": sensor_types,
         "controller_types": controller_types,

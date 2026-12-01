@@ -1,13 +1,41 @@
 name: Night
 class: Mode
-version: 3
+version: 4
 description: Night
 params:
   icon: fas fa-moon
   color: "#3F51B5"
   group: modes
   sort_order: 1
-properties: {}
+properties:
+  devicesOff:
+    type: list
+    history: 0
+    description: Devices to turn off at night
+    params:
+      icon: fas fa-toggle-off
+      color: "#3F51B5"
+      group: devices
+      sort_order: 10
+      editor: true
+      options_source: class
+      options_class: Controllers
+      options_label: description
+      default_value: []
+  devicesOn:
+    type: list
+    history: 0
+    description: Devices to turn on when night ends
+    params:
+      icon: fas fa-toggle-on
+      color: "#FFC107"
+      group: devices
+      sort_order: 11
+      editor: true
+      options_source: class
+      options_class: Controllers
+      options_label: description
+      default_value: []
 methods:
   changedActive:
     description: Night mode reaction for controllers
@@ -21,16 +49,19 @@ methods:
     code: |
       new_val = (params or {}).get("NEW_VALUE")
       is_active = bool(new_val)
-      controllers = getObjectsByClass("Controllers", True) or []
-      for ctrl in controllers:
+
+      def _names(raw):
+          if isinstance(raw, (list, tuple)):
+              return [str(x).strip() for x in raw if str(x).strip()]
+          return []
+
+      names = _names(getattr(self, "devicesOff" if is_active else "devicesOn", None))
+      method = "turnOff" if is_active else "turnOn"
+      for name in names:
           try:
-              if getattr(ctrl, "disabled", False):
+              ctrl = getObject(name)
+              if ctrl is None or getattr(ctrl, "disabled", False):
                   continue
-              if is_active:
-                  if getattr(ctrl, "turnOffOnNight", False):
-                      ctrl.callMethod("turnOff", source="Night")
-              else:
-                  if getattr(ctrl, "turnOnOnNightOff", False):
-                      ctrl.callMethod("turnOn", source="Night")
+              ctrl.callMethod(method, source="Night")
           except Exception as ex:
-              logger.warning("Night: контроллер '%s': %s", getattr(ctrl, "name", "?"), ex)
+              logger.warning("Night: контроллер '%s': %s", name, ex)

@@ -66,6 +66,7 @@ properties:
       group: system
       sort_order: 16
       advanced: true
+      editor: true
   battery:
     type: float
     history: 0
