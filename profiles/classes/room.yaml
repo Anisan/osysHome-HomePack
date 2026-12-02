@@ -1,7 +1,7 @@
 name: Room
 title: Room
 parent: null
-version: 14
+version: 23
 device_profile: room
 description: Room
 params:
@@ -11,18 +11,37 @@ params:
   sort_order: 1
 template: |
   <link rel="stylesheet" href="/HomePack/static/device-cards.css">
+  {% set _icon = (object.params or {}).get('icon', 'fas fa-door-open') %}
+  {% set _motion = object.motion|int == 1 %}
+  {% set _occupied = object.occupied|int == 1 %}
+  {% set _co2 = object.co2 %}
+  {% set _aqi = object.aqi %}
+  {% set _ctrl_on = object.controllersOn|int if object.controllersOn is not none else 0 %}
+  {% set _lights_on = object.lightsOn|int if object.lightsOn is not none else 0 %}
   <div class="oh-room{% if object.image %} has-bg{% endif %}"
+       data-count="{{ _ctrl_on }}"
+       data-prop-attr-data-count="{{ object.name }}.controllersOn"
        {% if object.image %}style="background-image: url('{{ object.image }}');"{% endif %}>
     <div class="oh-room-overlay"></div>
     <div class="oh-room-body">
       <div class="oh-room-head">
-        <strong class="oh-room-title">{{ object.description or object.name }}</strong>
-        <span class="oh-room-motion">
-          {% if object.occupied|int == 1 or object.motion|int == 1 %}
-            <i class="fas fa-walking text-warning"></i>
-          {% else %}
-            <i class="fas fa-male"></i>
-          {% endif %}
+        <div class="oh-room-head-main">
+          <span class="oh-room-icon" aria-hidden="true">
+            <i class="{{ _icon }}"></i>
+          </span>
+          <div>
+            <strong class="oh-room-title">{{ object.description or object.name }}</strong>
+          </div>
+        </div>
+        <span class="oh-room-motion"
+              data-motion="{{ 1 if _motion else 0 }}"
+              data-occupied="{{ 1 if _occupied else 0 }}"
+              data-prop-attr-data-motion="{{ object.name }}.motion"
+              data-prop-attr-data-occupied="{{ object.name }}.occupied"
+              title="Motion">
+          <i class="fas fa-walking oh-room-motion-ico oh-room-motion-active" aria-hidden="true"></i>
+          <i class="fas fa-user oh-room-motion-ico oh-room-motion-occupied" aria-hidden="true"></i>
+          <i class="fas fa-user text-muted oh-room-motion-ico oh-room-motion-empty" aria-hidden="true"></i>
         </span>
       </div>
       <div class="oh-room-metrics">
@@ -39,10 +58,10 @@ template: |
             <span>{{ object.hum }}%</span>
           </div>
           {% endif %}
-          {% if object.co2 is not none %}
-          <div class="oh-room-metric">
+          {% if _co2 is not none %}
+          <div class="oh-room-metric{% if _co2|int >= 1000 %} is-warn{% endif %}">
             <i class="fas fa-wind" style="color: #81c784;"></i>
-            <span>{{ object.co2 }} ppm</span>
+            <span>{{ _co2 }} ppm</span>
           </div>
           {% endif %}
         </div>
@@ -50,19 +69,19 @@ template: |
           {% if object.power is not none %}
           <div class="oh-room-metric">
             <i class="fas fa-bolt" style="color: #ffd60a;"></i>
-            <span>{{ object.power }} Вт</span>
+            <span>{{ object.power }} W</span>
           </div>
           {% endif %}
           {% if object.light is not none %}
           <div class="oh-room-metric">
             <i class="fas fa-sun" style="color: #fff59d;"></i>
-            <span>{{ object.light }} лк</span>
+            <span>{{ object.light }} lx</span>
           </div>
           {% endif %}
-          {% if object.aqi is not none %}
-          <div class="oh-room-metric">
+          {% if _aqi is not none %}
+          <div class="oh-room-metric{% if _aqi|float >= 100 %} is-warn{% endif %}">
             <i class="fas fa-smog" style="color: #ce93d8;"></i>
-            <span>AQI {{ object.aqi }}</span>
+            <span>AQI {{ _aqi }}</span>
           </div>
           {% endif %}
         </div>
@@ -70,13 +89,23 @@ template: |
       <div class="oh-room-actions">
         <button type="button"
                 class="oh-room-btn"
-                title="Выключить все"
+                data-count="{{ _ctrl_on }}"
+                data-prop-attr-data-count="{{ object.name }}.controllersOn"
+                title="Turn off all"
                 onclick="event.stopPropagation(); callMethod('{{ object.name }}.turnOffAll')">
           <i class="fas fa-power-off"></i>
         </button>
         <button type="button"
                 class="oh-room-btn"
-                title="Включить все"
+                title="Turn off lights"
+                onclick="event.stopPropagation(); callMethod('{{ object.name }}.turnOffLights')">
+          <i class="fas fa-moon"></i>
+        </button>
+        <button type="button"
+                class="oh-room-btn is-lights"
+                data-count="{{ _lights_on }}"
+                data-prop-attr-data-count="{{ object.name }}.lightsOn"
+                title="Turn on lights"
                 onclick="event.stopPropagation(); callMethod('{{ object.name }}.turnOn')">
           <i class="fas fa-lightbulb"></i>
         </button>
@@ -163,7 +192,7 @@ properties:
       editor: true
   light:
     type: int
-    history: 0
+    history: 7
     description: Illuminance
     params:
       icon: fas fa-sun
@@ -181,6 +210,28 @@ properties:
       group: power
       sort_order: 50
       unit: W
+  controllersOn:
+    type: int
+    history: 0
+    description: Controllers currently on
+    params:
+      icon: fas fa-toggle-on
+      color: "#FFC107"
+      group: state
+      sort_order: 33
+      default_value: "0"
+      min: 0
+  lightsOn:
+    type: int
+    history: 0
+    description: Lights currently on
+    params:
+      icon: fas fa-lightbulb
+      color: "#FFC107"
+      group: state
+      sort_order: 34
+      default_value: "0"
+      min: 0
   image:
     type: str
     history: 0
@@ -220,8 +271,9 @@ methods:
               device.callMethod("turnOff", source=src)
           except Exception as ex:
               logger.warning("Room.turnOff: '%s': %s", name, ex)
+      self.callMethod("updateControllersOn", source=src)
   turnOffAll:
-    description: Turn off all room devices
+    description: Turn off all room controllers
     call_parent: -1
     params:
       icon: fas fa-power-off
@@ -235,21 +287,26 @@ methods:
           try:
               if getattr(device, "disabled", False):
                   continue
+              parents = getattr(device, "parents", None) or []
+              if "Group" in parents:
+                  continue
               if str(getattr(device, "location", None) or "").strip() != self.name:
                   continue
               device.callMethod("turnOff", source=src)
           except Exception as ex:
               logger.warning("Room.turnOffAll: '%s': %s", getattr(device, "name", "?"), ex)
-  turnOn:
-    description: Turn on all room devices
+      self.callMethod("updateControllersOn", source=src)
+  turnOffLights:
+    description: Turn off lights in room (Relay/Dimmer/RGB)
     call_parent: -1
     params:
-      icon: fas fa-lightbulb
-      color: "#FFC107"
+      icon: fas fa-moon
+      color: "#5C6BC0"
       group: control
       sort_order: 3
     code: |
       src = source or "Room"
+      light_classes = ("Relay", "Dimmer", "RGB")
       devices = getObjectsByClass("Controllers", True) or []
       for device in devices:
           try:
@@ -257,9 +314,281 @@ methods:
                   continue
               if str(getattr(device, "location", None) or "").strip() != self.name:
                   continue
+              parents = getattr(device, "parents", None) or []
+              if not any(cls in parents for cls in light_classes):
+                  continue
+              device.callMethod("turnOff", source=src)
+          except Exception as ex:
+              logger.warning("Room.turnOffLights: '%s': %s", getattr(device, "name", "?"), ex)
+      self.callMethod("updateControllersOn", source=src)
+  turnOn:
+    description: Turn on lights in room (Relay/Dimmer/RGB)
+    call_parent: -1
+    params:
+      icon: fas fa-lightbulb
+      color: "#FFC107"
+      group: control
+      sort_order: 4
+    code: |
+      src = source or "Room"
+      light_classes = ("Relay", "Dimmer", "RGB")
+      devices = getObjectsByClass("Controllers", True) or []
+      for device in devices:
+          try:
+              if getattr(device, "disabled", False):
+                  continue
+              if str(getattr(device, "location", None) or "").strip() != self.name:
+                  continue
+              parents = getattr(device, "parents", None) or []
+              if not any(cls in parents for cls in light_classes):
+                  continue
               device.callMethod("turnOn", source=src)
           except Exception as ex:
               logger.warning("Room.turnOn: '%s': %s", getattr(device, "name", "?"), ex)
+      self.callMethod("updateControllersOn", source=src)
+  turnOnAll:
+    description: Turn on all room controllers
+    call_parent: -1
+    params:
+      icon: fas fa-toggle-on
+      color: "#FF9800"
+      group: control
+      sort_order: 5
+      advanced: true
+    code: |
+      src = source or "Room"
+      devices = getObjectsByClass("Controllers", True) or []
+      for device in devices:
+          try:
+              if getattr(device, "disabled", False):
+                  continue
+              parents = getattr(device, "parents", None) or []
+              if "Group" in parents:
+                  continue
+              if str(getattr(device, "location", None) or "").strip() != self.name:
+                  continue
+              device.callMethod("turnOn", source=src)
+          except Exception as ex:
+              logger.warning("Room.turnOnAll: '%s': %s", getattr(device, "name", "?"), ex)
+      self.callMethod("updateControllersOn", source=src)
+  updateControllersOn:
+    description: Recount controllers/lights currently on
+    call_parent: -1
+    params:
+      icon: fas fa-sync
+      color: "#FFC107"
+      group: state
+      sort_order: 6
+      advanced: true
+    code: |
+      light_classes = ("Relay", "Dimmer", "RGB")
+      count = 0
+      lights = 0
+      devices = getObjectsByClass("Controllers", True) or []
+      for device in devices:
+          try:
+              if getattr(device, "disabled", False):
+                  continue
+              parents = getattr(device, "parents", None) or []
+              # Группы не считаем — только единичные устройства
+              if "Group" in parents:
+                  continue
+              if str(getattr(device, "location", None) or "").strip() != self.name:
+                  continue
+              if int(getattr(device, "status", 0) or 0) != 1:
+                  continue
+              count += 1
+              if any(cls in parents for cls in light_classes):
+                  lights += 1
+          except Exception:
+              continue
+      src = source or self.name
+      try:
+          cur = int(getattr(self, "controllersOn", 0) or 0)
+      except Exception:
+          cur = 0
+      if cur != count:
+          self.setProperty("controllersOn", count, src)
+      try:
+          cur_l = int(getattr(self, "lightsOn", 0) or 0)
+      except Exception:
+          cur_l = 0
+      if cur_l != lights:
+          self.setProperty("lightsOn", lights, src)
+  updateMotion:
+    description: Aggregate motion from all room sensors (OR)
+    call_parent: -1
+    params:
+      icon: fas fa-walking
+      color: "#fbc02d"
+      group: state
+      sort_order: 7
+      advanced: true
+    code: |
+      motion_on = False
+      sensors = getObjectsByClass("Motion", True) or []
+      for sensor in sensors:
+          try:
+              if getattr(sensor, "disabled", False):
+                  continue
+              if str(getattr(sensor, "location", None) or "").strip() != self.name:
+                  continue
+              if int(getattr(sensor, "status", 0) or 0) == 1:
+                  motion_on = True
+                  break
+          except Exception:
+              continue
+      new_val = 1 if motion_on else 0
+      try:
+          cur = int(getattr(self, "motion", 0) or 0)
+      except Exception:
+          cur = 0
+      if cur != new_val:
+          self.setProperty("motion", new_val, source or self.name)
+  updatePower:
+    description: Sum power from all room Power sensors
+    call_parent: -1
+    params:
+      icon: fas fa-bolt
+      color: "#ffd60a"
+      group: power
+      sort_order: 8
+      advanced: true
+    code: |
+      total = 0.0
+      has_any = False
+      sensors = getObjectsByClass("Power", True) or []
+      for sensor in sensors:
+          try:
+              if getattr(sensor, "disabled", False):
+                  continue
+              if str(getattr(sensor, "location", None) or "").strip() != self.name:
+                  continue
+              v = getattr(sensor, "power", None)
+              if v is None:
+                  continue
+              total += float(v)
+              has_any = True
+          except Exception:
+              continue
+      src = source or self.name
+      if not has_any:
+          if getattr(self, "power", None) is not None:
+              self.setProperty("power", None, src)
+          return
+      new_val = round(total, 1)
+      try:
+          cur = getattr(self, "power", None)
+          cur_f = float(cur) if cur is not None else None
+      except Exception:
+          cur_f = None
+      if cur_f != new_val:
+          self.setProperty("power", new_val, src)
+  refreshClimate:
+    description: Refresh climate metrics from room sensors
+    call_parent: -1
+    params:
+      icon: fas fa-sync-alt
+      color: "#81c784"
+      group: climate
+      sort_order: 9
+      advanced: true
+    code: |
+      src = source or self.name
+      room = self.name
+
+      def _in_room(obj):
+          if obj is None or getattr(obj, "disabled", False):
+              return False
+          return str(getattr(obj, "location", None) or "").strip() == room
+
+      temps = []
+      hums = []
+      for sensor in getObjectsByClass("Climat", True) or []:
+          try:
+              if not _in_room(sensor):
+                  continue
+              t = getattr(sensor, "temp", None)
+              if t is not None:
+                  temps.append(float(t))
+              h = getattr(sensor, "hum", None)
+              if h is not None:
+                  hums.append(float(h))
+          except Exception:
+              continue
+      if temps:
+          self.setProperty("temp", round(sum(temps) / len(temps), 1), src)
+      else:
+          self.setProperty("temp", None, src)
+      if hums:
+          self.setProperty("hum", round(sum(hums) / len(hums), 1), src)
+      else:
+          self.setProperty("hum", None, src)
+
+      co2_vals = []
+      for sensor in getObjectsByClass("CO2", True) or []:
+          try:
+              if not _in_room(sensor):
+                  continue
+              v = getattr(sensor, "value", None)
+              if v is not None:
+                  co2_vals.append(int(v))
+          except Exception:
+              continue
+      if co2_vals:
+          self.setProperty("co2", max(co2_vals), src)
+      else:
+          self.setProperty("co2", None, src)
+
+      lux_vals = []
+      for sensor in getObjectsByClass("Light", True) or []:
+          try:
+              if not _in_room(sensor):
+                  continue
+              v = getattr(sensor, "value", None)
+              if v is not None:
+                  lux_vals.append(int(v))
+          except Exception:
+              continue
+      if lux_vals:
+          self.setProperty("light", int(round(sum(lux_vals) / len(lux_vals))), src)
+      else:
+          self.setProperty("light", None, src)
+  markOccupied:
+    description: Mark room occupied (device/manual on)
+    call_parent: -1
+    params:
+      icon: fas fa-user-check
+      color: "#0288d1"
+      group: state
+      sort_order: 9
+      advanced: true
+    code: |
+      src = source or self.name
+      try:
+          cur = int(getattr(self, "occupied", 0) or 0)
+      except Exception:
+          cur = 0
+      if cur != 1:
+          self.setProperty("occupied", 1, src)
+      # Нет живого motion — запускаем таймаут сброса занятости
+      try:
+          motion_on = int(getattr(self, "motion", 0) or 0) == 1
+      except Exception:
+          motion_on = False
+      if motion_on:
+          return
+      try:
+          clearTimeout(self.name + "_occupied_timeout")
+      except Exception:
+          pass
+      try:
+          timeout_min = int(getattr(self, "occupiedTimeout", 5) or 5)
+      except Exception:
+          timeout_min = 5
+      if timeout_min < 1:
+          timeout_min = 1
+      self.callMethodTimeout("clearOccupied", 60 * timeout_min, source=src)
   clearOccupied:
     description: Clear occupied flag
     call_parent: -1
@@ -267,7 +596,7 @@ methods:
       icon: fas fa-user-slash
       color: "#9E9E9E"
       group: state
-      sort_order: 5
+      sort_order: 10
       advanced: true
     code: |
       if int(getattr(self, "motion", 0) or 0) == 1:
@@ -280,7 +609,7 @@ methods:
       icon: fas fa-walking
       color: "#fbc02d"
       group: state
-      sort_order: 4
+      sort_order: 11
       advanced: true
     code: |
       new_value = (params or {}).get("NEW_VALUE")

@@ -1,7 +1,7 @@
 name: Controllers
 title: Controllers
 parent: Devices
-version: 11
+version: 14
 device_profile: controllers
 description: Controllers
 params:
@@ -95,6 +95,66 @@ methods:
       advanced: true
     code: |
       self.keepAlive()
+      room_name = str(getattr(self, "location", None) or "").strip()
+      room = None
+      if room_name:
+          try:
+              room = getObject(room_name)
+              if room is not None:
+                  room.callMethod("updateControllersOn", source=self.name)
+          except Exception as ex:
+              logger.warning("Controllers.changedStatus -> Room.updateControllersOn: %s", ex)
+
+      # Физическое/устройствное включение → occupied (не UI WS и не автоматика)
+      try:
+          new_status = int((params or {}).get("NEW_VALUE", getattr(self, "status", 0)) or 0)
+      except Exception:
+          try:
+              new_status = int(getattr(self, "status", 0) or 0)
+          except Exception:
+              new_status = 0
+      if new_status == 1 and room is not None:
+          parents = getattr(self, "parents", None) or []
+          if "Group" not in parents:
+              src_chain = str(source or "")
+              prop_src = str((params or {}).get("SOURCE") or "")
+              blob = (src_chain + "|" + prop_src).lower()
+              skip = False
+              # UI: источник "WS" / "WS:user" / "WS:admin"
+              for part in src_chain.split(" -> "):
+                  p = part.strip()
+                  root = p.split(":", 1)[0] if p else ""
+                  if root == "WS":
+                      skip = True
+                      break
+              # Автоматика комнаты: method:Bathroom.turnOn (имя объекта, не класса)
+              if not skip and room_name and f"method:{room_name}.".lower() in blob:
+                  skip = True
+              if not skip:
+                  for marker in (
+                      "method:room.",
+                      "method:economy.",
+                      "method:darktime.",
+                      "method:motion",
+                      "method:group.",
+                      "method:presence.",
+                      "method:away.",
+                      "method:alarm.",
+                  ):
+                      if marker in blob:
+                          skip = True
+                          break
+              if not skip:
+                  first = src_chain.split(" -> ")[0].strip() if src_chain else ""
+                  first_root = first.split(":", 1)[0] if first else ""
+                  if first in ("Room", "Economy", "DarkTime", "Motion", "Group", "Presence", "Away", "Alarm") or first_root == "WS":
+                      skip = True
+              if not skip:
+                  try:
+                      room.callMethod("markOccupied", source=self.name)
+                  except Exception as ex:
+                      logger.warning("Controllers.changedStatus -> Room.markOccupied: %s", ex)
+
       raw_groups = getattr(self, "groups", None)
       groups = [str(g).strip() for g in raw_groups] if isinstance(raw_groups, (list, tuple)) else []
       if not groups:

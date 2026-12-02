@@ -152,6 +152,8 @@ template: |   # optional
 
 ## Usage
 
+For beginners: [docs/USER_GUIDE.md](docs/USER_GUIDE.md) (index: [docs/index.md](docs/index.md)). Russian: [docs/USER_GUIDE.ru.md](docs/USER_GUIDE.ru.md).
+
 1. Install dependency: `pip install -r plugins/HomePack/requirements.txt` (or via the modules installer).
 2. Restart osysHome — `ensure_profiles` runs and `DarkTime` auto-starts.
 3. Open **HomePack** in the admin UI.

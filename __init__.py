@@ -15,7 +15,7 @@ class HomePack(BasePlugin):
         self.description = "Home blueprint: device profiles, rooms and modes"
         self.category = "Devices"
         self.author = "Eraser"
-        self.version = "0.58"
+        self.version = "0.63"
         self.actions = ["page"]
 
     def initialization(self):

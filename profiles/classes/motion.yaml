@@ -1,7 +1,7 @@
 name: Motion
 title: Motion sensor
 parent: Sensors
-version: 8
+version: 11
 device_profile: motion
 description: Motion sensor
 params:
@@ -46,6 +46,20 @@ properties:
       sort_order: 20
       default_value: "false"
       editor: true
+  autoLightMode:
+    type: enum
+    history: 0
+    description: Auto light mode
+    params:
+      icon: fas fa-sliders-h
+      color: "#FFC107"
+      group: settings
+      sort_order: 21
+      default_value: no_motion_off
+      editor: true
+      enum_values:
+        motion_on_timeout: "Motion → on (timeout)"
+        no_motion_off: "No motion → off"
   lightLink:
     type: enum
     history: 0
@@ -54,7 +68,7 @@ properties:
       icon: fas fa-lightbulb
       color: "#FFC107"
       group: settings
-      sort_order: 21
+      sort_order: 22
       editor: true
       options_source: class
       options_class: Controllers
@@ -67,9 +81,9 @@ properties:
       icon: fas fa-clock
       color: "#FFC107"
       group: settings
-      sort_order: 22
+      sort_order: 23
       default_value: "120"
-      min: 10
+      min: 0
       max: 3600
       unit: s
       editor: true
@@ -81,7 +95,7 @@ properties:
       icon: fas fa-sun
       color: "#FFC107"
       group: settings
-      sort_order: 23
+      sort_order: 24
       default_value: "50"
       min: 0
       max: 10000
@@ -94,8 +108,8 @@ properties:
     params:
       icon: fas fa-bell
       color: "#795548"
-      group: settings
-      sort_order: 24
+      group: notifications
+      sort_order: 25
       default_value: "true"
       editor: true
 methods:
@@ -116,14 +130,55 @@ methods:
           new_val = 0
       room_name = str(getattr(self, "location", None) or "").strip()
       if room_name:
-          setProperty(room_name + ".motion", new_val, source=self.name)
+          try:
+              room = getObject(room_name)
+              if room is not None:
+                  room.callMethod("updateMotion", source=self.name)
+              else:
+                  setProperty(room_name + ".motion", new_val, source=self.name)
+          except Exception as ex:
+              logger.warning("Motion.onChangeStatus -> Room.updateMotion: %s", ex)
+              try:
+                  setProperty(room_name + ".motion", new_val, source=self.name)
+              except Exception:
+                  pass
 
       from app import safe_translate as _
       title = self.description or self.name
       place = room_name
       detail = f"{title} ({place})" if place else str(title)
       light = str(getattr(self, "lightLink", None) or "").strip()
-      light_timeout = (light + "_turnOff_timeout") if light else ""
+      auto_to = self.name + "_autoLightTurnOff_timeout"
+      light_off_to = (light + "_turnOff_timeout") if light else ""
+      mode = str(getattr(self, "autoLightMode", None) or "no_motion_off").strip()
+
+      def _clear_light_timers():
+          for name in (auto_to, light_off_to):
+              if not name:
+                  continue
+              try:
+                  clearTimeout(name)
+              except Exception:
+                  pass
+
+      def _lux_allow():
+          if not room_name:
+              return True
+          try:
+              lux = getProperty(room_name + ".light")
+              min_lux = int(getattr(self, "lightMinLux", 50) or 50)
+              if lux is not None and float(lux) > min_lux:
+                  return False
+          except Exception:
+              return True
+          return True
+
+      def _timeout_sec():
+          try:
+              val = int(getattr(self, "lightTimeout", 120) or 0)
+          except Exception:
+              val = 120
+          return val if val > 0 else 0
 
       if new_val == 1:
           alarm = getObject("Alarm")
@@ -137,39 +192,64 @@ methods:
               msg = _("Attention! Motion while away: {detail}").replace("{detail}", detail)
               say(msg, 2)
               addNotify(_("Away"), detail, CategoryNotify.Warning, self.name)
-          if getattr(self, "autoLight", False) and light:
-              allow = True
-              if room_name:
-                  try:
-                      lux = getProperty(room_name + ".light")
-                      min_lux = int(getattr(self, "lightMinLux", 50) or 50)
-                      if lux is not None and float(lux) > min_lux:
-                          allow = False
-                  except Exception:
-                      allow = True
-              if allow:
-                  try:
-                      clearTimeout(light_timeout)
-                  except Exception:
-                      pass
-                  try:
-                      callMethod(light + ".turnOn", source=self.name)
-                  except Exception as ex:
-                      logger.warning("Motion: свет '%s': %s", light, ex)
+          if getattr(self, "autoLight", False) and light and _lux_allow():
+              try:
+                  _clear_light_timers()
+                  callMethod(light + ".turnOn", source=self.name)
+                  # motion_on_timeout: таймер выключения; при повторном движении сбросится
+                  if mode == "motion_on_timeout":
+                      delay = _timeout_sec()
+                      if delay > 0:
+                          self.callMethodTimeout("autoLightTurnOff", delay, source=self.name)
+              except Exception as ex:
+                  logger.warning("Motion: свет '%s': %s", light, ex)
           return
 
-      # Нет движения — таймер выключения света
-      if getattr(self, "autoLight", False) and light:
+      # Нет движения — выключение только в режиме no_motion_off
+      # (пока есть движение таймер сбрасывается выше → свет не гаснет)
+      if getattr(self, "autoLight", False) and light and mode == "no_motion_off":
           try:
-              timeout_sec = int(getattr(self, "lightTimeout", 120) or 120)
-          except Exception:
-              timeout_sec = 120
-          if timeout_sec < 1:
-              timeout_sec = 1
-          try:
-              clearTimeout(light_timeout)
-              light_obj = getObject(light)
-              if light_obj is not None:
-                  light_obj.callMethodTimeout("turnOff", timeout_sec, source=self.name)
+              _clear_light_timers()
+              delay = _timeout_sec()
+              if delay > 0:
+                  light_obj = getObject(light)
+                  if light_obj is not None:
+                      light_obj.callMethodTimeout("turnOff", delay, source=self.name)
+              else:
+                  callMethod(light + ".turnOff", source=self.name)
           except Exception as ex:
               logger.warning("Motion: таймер света '%s': %s", light, ex)
+  autoLightTurnOff:
+    description: Auto light turn off with motion check
+    call_parent: -1
+    params:
+      icon: fas fa-lightbulb
+      color: "#FFC107"
+      group: state
+      sort_order: 2
+      advanced: true
+    code: |
+      # Не гасить, пока датчик ещё видит движение — перезапуск таймера
+      light = str(getattr(self, "lightLink", None) or "").strip()
+      if not light:
+          return
+      try:
+          cur = int(getattr(self, "status", 0) or 0)
+      except Exception:
+          cur = 0
+      if cur == 1:
+          try:
+              delay = int(getattr(self, "lightTimeout", 120) or 120)
+          except Exception:
+              delay = 120
+          if delay < 1:
+              delay = 1
+          try:
+              self.callMethodTimeout("autoLightTurnOff", delay, source=self.name)
+          except Exception as ex:
+              logger.warning("Motion: перезапуск таймера света: %s", ex)
+          return
+      try:
+          callMethod(light + ".turnOff", source=self.name)
+      except Exception as ex:
+          logger.warning("Motion: выключение '%s': %s", light, ex)

@@ -1,7 +1,7 @@
 name: CO2
 title: CO2 sensor
 parent: Sensors
-version: 7
+version: 8
 device_profile: co2
 description: CO2 sensor
 params:
@@ -61,7 +61,7 @@ properties:
     params:
       icon: fas fa-bell
       color: "#F44336"
-      group: settings
+      group: notifications
       sort_order: 22
       default_value: "true"
       editor: true

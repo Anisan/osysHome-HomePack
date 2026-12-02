@@ -1,7 +1,7 @@
 name: Power
 title: Power sensor
 parent: Sensors
-version: 6
+version: 7
 device_profile: power
 description: Power sensor
 params:
@@ -81,4 +81,15 @@ methods:
       room_name = str(getattr(self, "location", None) or "").strip()
       if not room_name:
           return
-      setProperty(room_name + ".power", (params or {}).get("NEW_VALUE"), source=self.name)
+      try:
+          room = getObject(room_name)
+          if room is not None:
+              room.callMethod("updatePower", source=self.name)
+          else:
+              setProperty(room_name + ".power", (params or {}).get("NEW_VALUE"), source=self.name)
+      except Exception as ex:
+          logger.warning("Power.onChangePower -> Room.updatePower: %s", ex)
+          try:
+              setProperty(room_name + ".power", (params or {}).get("NEW_VALUE"), source=self.name)
+          except Exception:
+              pass

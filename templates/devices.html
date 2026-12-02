@@ -582,9 +582,8 @@
                    id="deviceNameInput"
                    name="device_name"
                    class="form-control"
-                   placeholder="KitchenLamp"
-                   value="{{ form_state.device_name }}"
-                   required>
+                   placeholder="{{ ts('Empty → Type1, Type2…') }}"
+                   value="{{ form_state.device_name }}">
           </div>
           <div class="col-12 col-md-4">
             <label class="form-label small mb-1" for="deviceDescInput">{{ ts('Title / description') }}</label>

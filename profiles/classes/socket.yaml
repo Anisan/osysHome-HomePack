@@ -1,7 +1,7 @@
 name: Socket
 title: Smart socket
 parent: Controllers
-version: 1
+version: 2
 device_profile: socket
 description: Smart socket
 params:
@@ -62,7 +62,7 @@ properties:
 methods:
   changedStatus:
     description: Status changed
-    call_parent: 0
+    call_parent: 1
     params:
       icon: fas fa-bell
       color: "#00991F"

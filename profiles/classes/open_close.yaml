@@ -1,7 +1,7 @@
 name: OpenClose
 title: Door / window sensor
 parent: Sensors
-version: 8
+version: 11
 device_profile: open_close
 description: Door / window sensor
 params:
@@ -46,6 +46,21 @@ properties:
       sort_order: 20
       default_value: "false"
       editor: true
+  autoLightMode:
+    type: enum
+    history: 0
+    description: Auto light mode
+    params:
+      icon: fas fa-sliders-h
+      color: "#FF9800"
+      group: settings
+      sort_order: 21
+      default_value: open_on_close_off
+      editor: true
+      enum_values:
+        open_on_timeout: "Open → on (timeout)"
+        open_on_close_off: "Open → on, close → off"
+        open_switch: "Open → switch"
   lightLink:
     type: enum
     history: 0
@@ -54,7 +69,7 @@ properties:
       icon: fas fa-lightbulb
       color: "#FF9800"
       group: settings
-      sort_order: 21
+      sort_order: 22
       editor: true
       options_source: class
       options_class: Controllers
@@ -67,9 +82,37 @@ properties:
       icon: fas fa-clock
       color: "#FF9800"
       group: settings
-      sort_order: 22
+      sort_order: 23
       default_value: "120"
-      min: 10
+      min: 0
+      max: 3600
+      unit: s
+      editor: true
+  lightTimeoutOn:
+    type: int
+    history: 0
+    description: Light on delay (seconds)
+    params:
+      icon: fas fa-clock
+      color: "#FF9800"
+      group: settings
+      sort_order: 24
+      default_value: "0"
+      min: 0
+      max: 3600
+      unit: s
+      editor: true
+  lightTimeoutOff:
+    type: int
+    history: 0
+    description: Light off delay (seconds)
+    params:
+      icon: fas fa-clock
+      color: "#FF9800"
+      group: settings
+      sort_order: 25
+      default_value: "0"
+      min: 0
       max: 3600
       unit: s
       editor: true
@@ -81,7 +124,7 @@ properties:
       icon: fas fa-sun
       color: "#FF9800"
       group: settings
-      sort_order: 23
+      sort_order: 26
       default_value: "50"
       min: 0
       max: 10000
@@ -94,8 +137,8 @@ properties:
     params:
       icon: fas fa-bell
       color: "#FF9800"
-      group: settings
-      sort_order: 24
+      group: notifications
+      sort_order: 27
       default_value: "false"
       editor: true
   openTimeout:
@@ -105,8 +148,8 @@ properties:
     params:
       icon: fas fa-clock
       color: "#FF9800"
-      group: settings
-      sort_order: 25
+      group: notifications
+      sort_order: 28
       default_value: "0"
       min: 0
       max: 180
@@ -119,8 +162,8 @@ properties:
     params:
       icon: fas fa-bell
       color: "#795548"
-      group: settings
-      sort_order: 26
+      group: notifications
+      sort_order: 29
       default_value: "true"
       editor: true
 methods:
@@ -148,28 +191,56 @@ methods:
       detail = f"{title} ({place})" if place else str(title)
       is_open = new_val != 1
       light = str(getattr(self, "lightLink", None) or "").strip()
-      light_timeout = (light + "_turnOff_timeout") if light else ""
+      light_off_to = (light + "_turnOff_timeout") if light else ""
+      light_on_to = (light + "_turnOn_timeout") if light else ""
+      mode = str(getattr(self, "autoLightMode", None) or "open_on_timeout").strip()
+
+      def _clear_light_timers():
+          for name in (light_off_to, light_on_to):
+              if not name:
+                  continue
+              try:
+                  clearTimeout(name)
+              except Exception:
+                  pass
+
+      def _lux_allow():
+          if not place:
+              return True
+          try:
+              lux = getProperty(place + ".light")
+              min_lux = int(getattr(self, "lightMinLux", 50) or 50)
+              if lux is not None and float(lux) > min_lux:
+                  return False
+          except Exception:
+              return True
+          return True
+
+      def _timeout_sec(attr, default=0):
+          try:
+              val = int(getattr(self, attr, default) or 0)
+          except Exception:
+              val = default
+          return val if val > 0 else 0
 
       if not is_open:
           try:
               clearTimeout(timeout_name)
           except Exception:
               pass
-          # Закрыто — таймер выключения света
-          if getattr(self, "autoLight", False) and light:
+          # Закрыто — режим open_on_close_off: выключить (lightTimeoutOff=0 — сразу)
+          if getattr(self, "autoLight", False) and light and mode == "open_on_close_off":
               try:
-                  timeout_sec = int(getattr(self, "lightTimeout", 120) or 120)
-              except Exception:
-                  timeout_sec = 120
-              if timeout_sec < 1:
-                  timeout_sec = 1
-              try:
-                  clearTimeout(light_timeout)
-                  light_obj = getObject(light)
-                  if light_obj is not None:
-                      light_obj.callMethodTimeout("turnOff", timeout_sec, source=self.name)
+                  _clear_light_timers()
+                  delay = _timeout_sec("lightTimeoutOff", 0)
+                  if delay > 0:
+                      light_obj = getObject(light)
+                      if light_obj is not None:
+                          light_obj.callMethodTimeout("turnOff", delay, source=self.name)
+                  else:
+                      callMethod(light + ".turnOff", source=self.name)
               except Exception as ex:
-                  logger.warning("OpenClose: таймер света '%s': %s", light, ex)
+                  logger.warning("OpenClose: свет off '%s': %s", light, ex)
           return
 
       alarm = getObject("Alarm")
@@ -190,25 +261,40 @@ methods:
           say(msg, 1)
           addNotify(_("Open"), detail, CategoryNotify.Info, self.name)
 
-      if getattr(self, "autoLight", False) and light:
-          allow = True
-          if place:
-              try:
-                  lux = getProperty(place + ".light")
-                  min_lux = int(getattr(self, "lightMinLux", 50) or 50)
-                  if lux is not None and float(lux) > min_lux:
-                      allow = False
-              except Exception:
-                  allow = True
-          if allow:
-              try:
-                  clearTimeout(light_timeout)
-              except Exception:
-                  pass
-              try:
+      if getattr(self, "autoLight", False) and light and _lux_allow():
+          try:
+              _clear_light_timers()
+              light_obj = getObject(light)
+              if mode == "open_on_timeout":
                   callMethod(light + ".turnOn", source=self.name)
-              except Exception as ex:
-                  logger.warning("OpenClose: свет '%s': %s", light, ex)
+                  delay = _timeout_sec("lightTimeout", 120)
+                  if delay > 0 and light_obj is not None:
+                      light_obj.callMethodTimeout("turnOff", delay, source=self.name)
+              elif mode == "open_on_close_off":
+                  delay = _timeout_sec("lightTimeoutOn", 0)
+                  if delay > 0 and light_obj is not None:
+                      light_obj.callMethodTimeout("turnOn", delay, source=self.name)
+                  else:
+                      callMethod(light + ".turnOn", source=self.name)
+              elif mode == "open_switch":
+                  try:
+                      cur = int(getattr(light_obj, "status", 0) or 0) if light_obj else 0
+                  except Exception:
+                      cur = 0
+                  if cur == 1:
+                      delay = _timeout_sec("lightTimeoutOff", 0)
+                      if delay > 0 and light_obj is not None:
+                          light_obj.callMethodTimeout("turnOff", delay, source=self.name)
+                      else:
+                          callMethod(light + ".turnOff", source=self.name)
+                  else:
+                      delay = _timeout_sec("lightTimeoutOn", 0)
+                      if delay > 0 and light_obj is not None:
+                          light_obj.callMethodTimeout("turnOn", delay, source=self.name)
+                      else:
+                          callMethod(light + ".turnOn", source=self.name)
+          except Exception as ex:
+              logger.warning("OpenClose: свет '%s': %s", light, ex)
 
       try:
           minutes = int(getattr(self, "openTimeout", 0) or 0)

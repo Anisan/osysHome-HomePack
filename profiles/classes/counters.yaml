@@ -1,7 +1,7 @@
 name: Counter
 title: Counter
 parent: Devices
-version: 7
+version: 8
 device_profile: counters
 description: Utility counter
 params:
@@ -208,7 +208,7 @@ properties:
     params:
       icon: fas fa-exclamation-triangle
       color: "#FF9800"
-      group: alerts
+      group: notifications
       sort_order: 20
       editor: true
       advanced: true
@@ -219,7 +219,7 @@ properties:
     params:
       icon: fas fa-bell
       color: "#FF9800"
-      group: alerts
+      group: notifications
       sort_order: 21
       default_value: "true"
       editor: true

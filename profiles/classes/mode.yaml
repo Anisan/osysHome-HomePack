@@ -1,7 +1,7 @@
 name: Mode
 title: Mode
 parent: null
-version: 9
+version: 10
 device_profile: mode
 description: House mode
 params:
@@ -45,7 +45,7 @@ properties:
     params:
       icon: fas fa-bell
       color: "#3F51B5"
-      group: settings
+      group: notifications
       sort_order: 20
       default_value: "true"
       editor: true

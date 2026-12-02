@@ -1,7 +1,7 @@
 name: Leak
 title: Leak sensor
 parent: Sensors
-version: 11
+version: 12
 device_profile: leak
 description: Leak sensor
 params:
@@ -36,7 +36,7 @@ properties:
     params:
       icon: fas fa-bell
       color: "#F44336"
-      group: settings
+      group: notifications
       sort_order: 20
       default_value: "true"
       editor: true

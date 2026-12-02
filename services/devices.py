@@ -198,52 +198,17 @@ def _save_editor_image(object_name: str, upload: FileStorage | None) -> str | No
     return f"/files/public/rooms/{relative_name}"
 
 
-# Порядок вкладок редактора по группе свойства (params.group).
-EDITOR_GROUP_ORDER = (
-    "appearance",
-    "place",
-    "devices",
-    "control",
-    "climate",
-    "power",
-    "battery",
-    "modes",
-    "settings",
-    "state",
-    "system",
-)
-
-EDITOR_GROUP_LABELS = {
-    "appearance": "Appearance",
-    "place": "Place",
-    "devices": "Devices",
-    "control": "Control",
-    "climate": "Climate",
-    "power": "Power",
-    "battery": "Battery",
-    "modes": "Modes",
-    "settings": "Settings",
-    "state": "State",
-    "system": "System",
-    "other": "Other",
-}
-
-
 def _resolve_editor_group(stored: str, lang: str | None = None) -> tuple[str, str]:
-    """Канонический ключ вкладки и подпись по params.group (ключ, EN или перевод)."""
+    """Ключ и подпись вкладки из params.group без фиксированного списка.
+
+    YAML-ключ (`settings`) и EN-подпись (`Settings`) сходятся в один slug;
+    уже локализованная строка (`Настройки`) используется как есть.
+    """
     raw = (stored or "").strip() or "other"
-    if raw in EDITOR_GROUP_LABELS:
-        label_key = EDITOR_GROUP_LABELS[raw]
-        return raw, translate(label_key, lang=lang)
-
-    raw_lower = raw.lower()
-    for canon, en_label in EDITOR_GROUP_LABELS.items():
-        if raw == en_label or raw_lower == en_label.lower() or raw_lower == canon:
-            return canon, translate(en_label, lang=lang)
-        if raw == translate(en_label, lang=lang):
-            return canon, translate(en_label, lang=lang)
-
-    # Произвольная группа — показываем как записано в params
+    if raw.isascii():
+        canon = re.sub(r"[^a-z0-9]+", "_", raw.lower()).strip("_") or "other"
+        label_key = canon.replace("_", " ").capitalize()
+        return canon, translate(label_key, lang=lang)
     return raw, raw
 
 
@@ -403,32 +368,25 @@ def group_editor_fields(
     *,
     lang: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Группирует поля редактора по params.group для вкладок."""
+    """Группирует поля редактора по params.group для вкладок.
+
+    Порядок вкладок — по первому полю группы (fields уже отсортированы).
+    """
     buckets: dict[str, list[dict[str, Any]]] = {}
     labels: dict[str, str] = {}
-    for field in fields:
+    order_index: dict[str, int] = {}
+    for idx, field in enumerate(fields):
         canon, label = _resolve_editor_group(str(field.get("group") or "other"), lang=lang)
+        if canon not in buckets:
+            order_index[canon] = idx
+            labels[canon] = label
         buckets.setdefault(canon, []).append(field)
-        labels[canon] = label
 
-    ordered_keys: list[str] = [k for k in EDITOR_GROUP_ORDER if k in buckets]
-    for key in sorted(buckets.keys()):
-        if key not in ordered_keys:
-            ordered_keys.append(key)
-
-    groups: list[dict[str, Any]] = []
-    for key in ordered_keys:
-        groups.append(
-            {
-                "key": key,
-                "label": labels.get(key) or translate(
-                    EDITOR_GROUP_LABELS.get(key) or key.replace("_", " ").capitalize(),
-                    lang=lang,
-                ),
-                "fields": buckets[key],
-            }
-        )
-    return groups
+    ordered_keys = sorted(buckets.keys(), key=lambda key: (order_index[key], key))
+    return [
+        {"key": key, "label": labels[key], "fields": buckets[key]}
+        for key in ordered_keys
+    ]
 
 
 def resolve_object_back_tab(obj) -> tuple[str, str]:
@@ -646,6 +604,25 @@ def group_devices_by_room(
     return groups
 
 
+def _object_name_taken(name: str) -> bool:
+    """True, если объект с таким именем уже есть в runtime или в БД."""
+    if getObject(name) is not None:
+        return True
+    with session_scope() as session:
+        return session.query(Object.id).filter(Object.name == name).first() is not None
+
+
+def _generate_name_from_type(device_type: str) -> str:
+    """Имя вида Type1, Type2, … по классу устройства."""
+    base = (device_type or "").strip() or "Device"
+    n = 1
+    while True:
+        candidate = f"{base}{n}"
+        if not _object_name_taken(candidate):
+            return candidate
+        n += 1
+
+
 def validate_new_object_name(raw_name: str | None, lang: str) -> tuple[str | None, str | None]:
     """Проверяет имя нового объекта: непустое, без пробелов/точек и уникальное."""
     name = (raw_name or "").strip()
@@ -655,16 +632,10 @@ def validate_new_object_name(raw_name: str | None, lang: str) -> tuple[str | Non
         return None, translate(
             "Object name must not contain spaces or dots", lang=lang
         )
-    if getObject(name) is not None:
+    if _object_name_taken(name):
         return None, translate(
             "Object with this name already exists", lang=lang
         )
-    with session_scope() as session:
-        exists = session.query(Object.id).filter(Object.name == name).first()
-        if exists is not None:
-            return None, translate(
-                "Object with this name already exists", lang=lang
-            )
     return name, None
 
 
@@ -718,9 +689,13 @@ def create_device(
     if device_type not in allowed_types or getClass(device_type) is None:
         return False, translate("Selected device type was not found", lang=target_lang)
 
-    name, err = validate_new_object_name(raw_name, target_lang)
-    if err:
-        return False, err
+    raw = (raw_name or "").strip()
+    if raw:
+        name, err = validate_new_object_name(raw, target_lang)
+        if err:
+            return False, err
+    else:
+        name = _generate_name_from_type(device_type)
 
     description = (raw_description or "").strip() or name
     addObject(name=name, class_name=device_type, description=description, update=False)
